@@ -1,16 +1,24 @@
 import { useEffect, useState } from 'react'
 
-export type Route = { page: 'team'; id?: string } | { page: 'person'; id: string }
+export type Route =
+  | { page: 'team'; id?: string }
+  | { page: 'person'; id: string }
+  | { page: 'trainings' }
+  | { page: 'licenses' }
 
 export function parseHash(hash: string): Route {
   const [, page, id] = hash.replace(/^#/, '').split('/')
   if (page === 'person' && id) return { page: 'person', id: decodeURIComponent(id) }
   if (page === 'team') return { page: 'team', id: id ? decodeURIComponent(id) : undefined }
+  if (page === 'trainings') return { page: 'trainings' }
+  if (page === 'licenses') return { page: 'licenses' }
   return { page: 'team' }
 }
 
 export const teamHref = (id: string) => `#/team/${encodeURIComponent(id)}`
 export const personHref = (id: string) => `#/person/${encodeURIComponent(id)}`
+export const trainingsHref = '#/trainings'
+export const licensesHref = '#/licenses'
 
 // アプリ内で画面遷移したか(直接URLで開いた場合は履歴を戻ってもアプリの外に出てしまう)
 let navigatedInApp = false

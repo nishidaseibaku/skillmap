@@ -4,14 +4,15 @@ import {
   expiryState,
   isStaleCriteria,
   personView,
+  trainingStatus,
   type Dataset,
-  type ExpiryState,
   type PersonSkillRow,
 } from './calc'
 import { cancelRecord, openCertificate } from './data'
 import { goBack, teamHref } from './router'
 import type { Certificate } from './types'
-import { LevelBadge, Unrated, today } from './ui'
+import { ExpiryTag, LevelBadge, Unrated, today } from './ui'
+import { TrainingStatusMark } from './TrainingStatusMark'
 
 export function PersonPage({
   data,
@@ -19,6 +20,8 @@ export function PersonPage({
   onEvaluate,
   onTransfer,
   onAddRecord,
+  onEditTraining,
+  onEditLicense,
   onToast,
 }: {
   data: Dataset
@@ -26,6 +29,8 @@ export function PersonPage({
   onEvaluate: (personId: string, skillId: string) => void
   onTransfer: (personId: string) => void
   onAddRecord: (kind: 'license' | 'training') => void
+  onEditTraining: (trainingId: string) => void
+  onEditLicense: (licenseId: string) => void
   onToast: (message: string) => void
 }) {
   const [extraSkill, setExtraSkill] = useState('')
@@ -168,6 +173,9 @@ export function PersonPage({
                       <CertificateLink cert={l.certificate} onError={onToast} />
                     </td>
                     <td className="actions">
+                      <button type="button" className="btn small" onClick={() => onEditLicense(l.id)}>
+                        修正
+                      </button>{' '}
                       <CancelButton
                         id={l.id}
                         cancelling={cancelling}
@@ -198,8 +206,8 @@ export function PersonPage({
               <thead>
                 <tr>
                   <th scope="col">研修名</th>
-                  <th scope="col">受講日</th>
-                  <th scope="col">修了状況</th>
+                  <th scope="col">期間</th>
+                  <th scope="col">受講状況</th>
                   <th scope="col">証明書</th>
                   <th scope="col">
                     <span className="sr-only">操作</span>
@@ -210,12 +218,20 @@ export function PersonPage({
                 {trainings.map((t) => (
                   <tr key={t.id}>
                     <td>{t.name}</td>
-                    <td>{t.attendedOn}</td>
-                    <td>{t.completion}</td>
+                    <td>
+                      {t.attendedOn}
+                      {t.endDate && t.endDate !== t.attendedOn ? ` 〜 ${t.endDate}` : ''}
+                    </td>
+                    <td>
+                      <TrainingStatusMark status={trainingStatus(t, todayIso)} />
+                    </td>
                     <td>
                       <CertificateLink cert={t.certificate} onError={onToast} />
                     </td>
                     <td className="actions">
+                      <button type="button" className="btn small" onClick={() => onEditTraining(t.id)}>
+                        期間を修正
+                      </button>{' '}
                       <CancelButton
                         id={t.id}
                         cancelling={cancelling}
@@ -347,12 +363,6 @@ function SkillTable({
       </table>
     </div>
   )
-}
-
-function ExpiryTag({ state }: { state: ExpiryState }) {
-  if (state === 'expired') return <span className="tag tag-expired">期限切れ</span>
-  if (state === 'soon') return <span className="tag tag-draft">まもなく期限</span>
-  return null
 }
 
 function CertificateLink({ cert, onError }: { cert: Certificate | null; onError: (message: string) => void }) {

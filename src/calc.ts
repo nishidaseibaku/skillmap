@@ -9,6 +9,8 @@ import type {
   Skill,
   SkillVersion,
   Training,
+  TrainingCourse,
+  TrainingStatus,
 } from './types'
 
 export interface Dataset {
@@ -21,6 +23,7 @@ export interface Dataset {
   assessments: Assessment[]
   personLicenses: PersonLicense[]
   trainings: Training[]
+  trainingCourses: TrainingCourse[]
 }
 
 /** 同一人物×スキルの最新の評価 */
@@ -218,4 +221,231 @@ export function teamStats(rows: TeamSkillRow[]): TeamStat[] {
       detail: core.length ? `充足 ${fulfilled.length} / コア ${core.length}` : 'コアスキルなし',
     },
   ]
+}
+
+// ---- 研修・資格の一覧(全員分) ----
+
+/** 一覧の絞り込み。'all' は全員、'none' は未所属、それ以外はチームID(現所属) */
+export type OrgFilter = 'all' | 'none' | string
+
+export interface RecordRow<T> {
+  record: T
+  person: Person
+  /** 現所属。未所属は undefined */
+  org?: Org
+}
+
+/** 在籍者の有効な記録に、本人と現所属を付けて絞り込む */
+function recordRows<T extends { personId: string; isActive: boolean }>(
+  data: Dataset,
+  records: T[],
+  filter: OrgFilter,
+): RecordRow<T>[] {
+  const personById = new Map(data.persons.filter((p) => p.isActive).map((p) => [p.id, p]))
+  const orgById = new Map(data.orgs.map((o) => [o.id, o]))
+  const rows: RecordRow<T>[] = []
+  for (const record of records) {
+    if (!record.isActive) continue
+    const person = personById.get(record.personId)
+    if (!person) continue
+    const orgId = currentAssignment(data.assignments, person.id)?.orgId
+    if (filter === 'none' ? orgId !== undefined : filter !== 'all' && orgId !== filter) continue
+    rows.push({ record, person, org: orgId ? orgById.get(orgId) : undefined })
+  }
+  return rows
+}
+
+const EXPIRY_ORDER: Record<ExpiryState, number> = { expired: 0, soon: 1, ok: 2, none: 3 }
+
+/** 資格・免許の一覧。期限切れ → まもなく期限 → 期限の近い順 → 期限なし の順に並べる */
+export function licenseRows(data: Dataset, filter: OrgFilter, todayIso: string): RecordRow<PersonLicense>[] {
+  return recordRows(data, data.personLicenses, filter).sort((a, b) => {
+    const ea = EXPIRY_ORDER[expiryState(a.record.expiresOn, todayIso)]
+    const eb = EXPIRY_ORDER[expiryState(b.record.expiresOn, todayIso)]
+    return (
+      ea - eb ||
+      (a.record.expiresOn ?? '').localeCompare(b.record.expiresOn ?? '') ||
+      a.person.name.localeCompare(b.person.name, 'ja')
+    )
+  })
+}
+
+export interface TrainingMatrixRow {
+  person: Person
+  /** 研修名 → その研修の最新の受講記録。受けていない研修は入らない */
+  cells: Map<string, Training>
+}
+
+export interface TrainingMatrixGroup {
+  /** 現所属。未所属のまとまりは undefined */
+  org?: Org
+  rows: TrainingMatrixRow[]
+}
+
+export interface TrainingColumn {
+  name: string
+  /** 有効な研修マスタ。削除済みの研修(記録だけ残っている列)は undefined で、新規登録はできない */
+  course?: TrainingCourse
+}
+
+export interface TrainingMatrix {
+  /** 列(名称順)。有効な研修マスタはすべて、削除済みの研修は絞り込み後の誰かに記録があるものだけ */
+  columns: TrainingColumn[]
+  groups: TrainingMatrixGroup[]
+}
+
+/**
+ * 研修の受講状況を期間から判定する。
+ * 開始日より前は「受講予定」、開始日〜終了日(終了日が無ければ開始日当日)は「受講中」、その後は「修了」。
+ * 旧形式(endDate を持たず手入力の completion がある)記録は、手入力の値を使う(未修了は「未受講」とみなす)。
+ */
+export function trainingStatus(
+  t: Pick<Training, 'attendedOn' | 'endDate' | 'completion'>,
+  todayIso: string,
+): TrainingStatus {
+  if (t.endDate === undefined && t.completion) {
+    return t.completion === '未修了' ? '未受講' : t.completion
+  }
+  if (todayIso < t.attendedOn) return '受講予定'
+  if (todayIso <= (t.endDate ?? t.attendedOn)) return '受講中'
+  return '修了'
+}
+
+/**
+ * 社員×研修のマトリクス。在籍者は研修を1件も受けていなくても行に出す(未受講が分かるように)。
+ * 所属ごと(名称順、未所属は最後)にまとめ、所属内は社員番号順。
+ * 同じ研修を複数回受けている場合は、開始日が最新の記録をそのセルに使う。
+ * 記録と列は研修名で対応させる(記録は登録時点の研修名を持つ)。
+ */
+export function trainingMatrix(data: Dataset, filter: OrgFilter): TrainingMatrix {
+  const rowByPerson = new Map<string, TrainingMatrixRow>()
+  const groups = personGroups(data, filter).map((g) => ({
+    org: g.org,
+    rows: g.persons.map((person) => {
+      const row: TrainingMatrixRow = { person, cells: new Map() }
+      rowByPerson.set(person.id, row)
+      return row
+    }),
+  }))
+
+  const names = new Set<string>()
+  for (const t of data.trainings) {
+    if (!t.isActive) continue
+    const row = rowByPerson.get(t.personId)
+    if (!row) continue
+    names.add(t.name)
+    const cur = row.cells.get(t.name)
+    if (!cur || t.attendedOn > cur.attendedOn || (t.attendedOn === cur.attendedOn && t.createdAt > cur.createdAt)) {
+      row.cells.set(t.name, t)
+    }
+  }
+
+  const courseByName = new Map(data.trainingCourses.filter((c) => c.isActive).map((c) => [c.name, c]))
+  for (const name of courseByName.keys()) names.add(name)
+  const columns = [...names]
+    .sort((a, b) => a.localeCompare(b, 'ja'))
+    .map((name) => ({ name, course: courseByName.get(name) }))
+  return { columns, groups }
+}
+
+/** 所属の並び順。名称順で、未所属(undefined)は最後 */
+function compareOrg(a: Org | undefined, b: Org | undefined): number {
+  if (!a || !b) return a ? -1 : b ? 1 : 0
+  return a.name.localeCompare(b.name, 'ja') || a.id.localeCompare(b.id)
+}
+
+/** 有効期限までの日数(今日が期限日なら0、過ぎていれば負) */
+export function daysUntil(dateIso: string, todayIso: string): number {
+  return Math.round((Date.parse(dateIso) - Date.parse(todayIso)) / 86_400_000)
+}
+
+/** 資格の並び順: 期限切れ → まもなく期限 → 期限の近い順 → 期限なし、同じなら名称順 */
+function compareLicense(a: PersonLicense, b: PersonLicense, todayIso: string): number {
+  return (
+    EXPIRY_ORDER[expiryState(a.expiresOn, todayIso)] - EXPIRY_ORDER[expiryState(b.expiresOn, todayIso)] ||
+    (a.expiresOn ?? '').localeCompare(b.expiresOn ?? '') ||
+    a.name.localeCompare(b.name, 'ja')
+  )
+}
+
+export interface PersonLicensesRow {
+  person: Person
+  /** 有効な資格・免許(期限が気になるものから順) */
+  licenses: PersonLicense[]
+}
+
+export interface PersonLicensesGroup {
+  /** 現所属。未所属のまとまりは undefined */
+  org?: Org
+  rows: PersonLicensesRow[]
+}
+
+/**
+ * 社員ごとの保有資格(資格画面の「社員ごと」表示)。
+ * 在籍者は資格が無くても行に出す。所属ごと(名称順、未所属は最後)・所属内は社員番号順。
+ */
+export function licensesByPerson(data: Dataset, filter: OrgFilter, todayIso: string): PersonLicensesGroup[] {
+  const groups = personGroups(data, filter)
+  const rowByPerson = new Map<string, PersonLicensesRow>()
+  const result = groups.map((g) => ({
+    org: g.org,
+    rows: g.persons.map((person) => {
+      const row: PersonLicensesRow = { person, licenses: [] }
+      rowByPerson.set(person.id, row)
+      return row
+    }),
+  }))
+  for (const l of data.personLicenses) {
+    if (l.isActive) rowByPerson.get(l.personId)?.licenses.push(l)
+  }
+  for (const row of rowByPerson.values()) row.licenses.sort((a, b) => compareLicense(a, b, todayIso))
+  return result
+}
+
+export interface LicenseHolders {
+  name: string
+  /** 保有者(期限が気になる人から順、同じなら社員番号順) */
+  holders: RecordRow<PersonLicense>[]
+}
+
+/** 資格ごとの保有者(資格画面の「資格ごと」表示)。資格は名称順 */
+export function licensesByName(data: Dataset, filter: OrgFilter, todayIso: string): LicenseHolders[] {
+  const byName = new Map<string, RecordRow<PersonLicense>[]>()
+  for (const row of recordRows(data, data.personLicenses, filter)) {
+    const list = byName.get(row.record.name) ?? []
+    list.push(row)
+    byName.set(row.record.name, list)
+  }
+  return [...byName]
+    .sort(([a], [b]) => a.localeCompare(b, 'ja'))
+    .map(([name, holders]) => ({
+      name,
+      holders: holders.sort(
+        (a, b) =>
+          compareLicense(a.record, b.record, todayIso) ||
+          a.person.empNo.localeCompare(b.person.empNo, 'ja', { numeric: true }),
+      ),
+    }))
+}
+
+/** 在籍者を現所属でまとめる。所属は名称順(未所属は最後)、所属内は社員番号順 */
+function personGroups(data: Dataset, filter: OrgFilter): { org?: Org; persons: Person[] }[] {
+  const orgById = new Map(data.orgs.map((o) => [o.id, o]))
+  const byOrg = new Map<string | undefined, Person[]>()
+  for (const person of data.persons) {
+    if (!person.isActive) continue
+    const orgId = currentAssignment(data.assignments, person.id)?.orgId
+    if (filter === 'none' ? orgId !== undefined : filter !== 'all' && orgId !== filter) continue
+    const list = byOrg.get(orgId) ?? []
+    list.push(person)
+    byOrg.set(orgId, list)
+  }
+  return [...byOrg]
+    .map(([orgId, persons]) => ({
+      org: orgId ? orgById.get(orgId) : undefined,
+      persons: persons.sort(
+        (a, b) => a.empNo.localeCompare(b.empNo, 'ja', { numeric: true }) || a.id.localeCompare(b.id),
+      ),
+    }))
+    .sort((a, b) => compareOrg(a.org, b.org))
 }

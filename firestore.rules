@@ -9,7 +9,7 @@ service cloud.firestore {
     function isAppCollection(c) {
       return c in [
         'persons', 'orgs', 'assignments', 'skills', 'skillVersions',
-        'requirements', 'assessments', 'personLicenses', 'trainings'
+        'requirements', 'assessments', 'personLicenses', 'trainings', 'trainingCourses'
       ];
     }
 

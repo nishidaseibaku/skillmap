@@ -93,16 +93,34 @@ export interface PersonLicense {
   createdAt: number
 }
 
+/** 旧形式(v0.9)の研修記録で手入力していた修了状況。v0.10 以降は期間から自動判定する */
 export type Completion = '修了' | '受講中' | '未修了'
-export const COMPLETIONS: Completion[] = ['修了', '受講中', '未修了']
+
+/** 研修の受講状況。期間(開始日・終了日)と今日の日付から自動判定する。記録が無ければ「未受講」 */
+export type TrainingStatus = '修了' | '受講中' | '受講予定' | '未受講'
+
+/** 研修マスタ。研修名の選択肢。削除は物理削除せず isActive=false にする */
+export interface TrainingCourse {
+  id: string
+  name: string
+  isActive: boolean
+  createdAt: number
+}
 
 /** 研修受講履歴。人に紐づく */
 export interface Training {
   id: string
   personId: string
+  /** 研修マスタのID。旧形式の記録には無い */
+  courseId?: string
+  /** 研修名(登録時点の研修マスタの名称) */
   name: string
+  /** 開始日(1日だけの研修は受講日) */
   attendedOn: string
-  completion: Completion
+  /** 終了日。1日だけの研修は null。旧形式の記録には無い(undefined) */
+  endDate?: string | null
+  /** 旧形式の記録だけが持つ手入力の修了状況 */
+  completion?: Completion
   certificate: Certificate | null
   isActive: boolean
   createdAt: number

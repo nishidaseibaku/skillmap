@@ -1,19 +1,26 @@
 import { useCallback, useState } from 'react'
 import { type Dataset } from './calc'
 import { useDataset } from './data'
-import { useRoute, teamHref } from './router'
+import { licensesHref, trainingsHref, useRoute, teamHref } from './router'
+import { LicensesPage, TrainingsPage } from './RecordListPages'
 import { AssessmentDialog } from './AssessmentDialog'
 import { PersonPage } from './PersonPage'
 import { TeamPage } from './TeamPage'
 import { PersonRecordDialog } from './PersonRecordDialog'
 import { TeamSkillDialog } from './TeamSkillDialog'
 import { TransferDialog } from './TransferDialog'
+import { TrainingDialog } from './TrainingDialog'
+import { TrainingCoursesDialog } from './TrainingCoursesDialog'
 import { Toasts } from './ui'
 
 type DialogState =
   | { kind: 'assess'; personId: string; skillId: string }
   | { kind: 'transfer'; personId: string }
-  | { kind: 'record'; recordKind: 'license' | 'training'; personId: string }
+  /** 資格・免許。licenseId があればその記録を修正、無ければ新規登録 */
+  | { kind: 'license'; personId: string; licenseId?: string }
+  /** 研修受講。trainingId があればその記録の期間を修正、無ければ新規登録(courseId で研修を選んだ状態にできる) */
+  | { kind: 'training'; personId: string; courseId?: string; trainingId?: string }
+  | { kind: 'trainingCourses' }
   | { kind: 'teamSkill'; orgId: string; requirementId?: string }
   | undefined
 
@@ -71,38 +78,81 @@ export default function App() {
   const teamId = route.page === 'team' ? (route.id ?? orgs[0]?.id) : undefined
   const activeTeamId =
     route.page === 'person' ? currentTeamOf(data, route.id) : route.page === 'team' ? teamId : undefined
+  // 人財画面はチームのスキルマップから開くので、スキルマップ側に含める
+  const inSkillMap = route.page === 'team' || route.page === 'person'
 
   return (
     <div className="layout">
       <a className="skip-link" href="#main">
         本文へ移動
       </a>
-      <nav className="sidebar" aria-label="チーム">
+      <nav className="sidebar" aria-label="メニュー">
         <div className="brand">
           スキルマップ
         </div>
-        <h2 className="nav-title">チーム</h2>
-        <ul>
-          {orgs.map((o) => {
-            return (
-              <li key={o.id}>
-                <a href={teamHref(o.id)} aria-current={o.id === activeTeamId ? 'page' : undefined}>
-                  <span>{o.name}</span>
-                </a>
-              </li>
-            )
-          })}
+        <ul className="nav-main">
+          <li>
+            <a
+              href={orgs[0] ? teamHref(orgs[0].id) : '#/team'}
+              className={`nav-section${inSkillMap ? ' active' : ''}`}
+            >
+              スキルマップ
+            </a>
+            <ul className="nav-sub" aria-label="チーム">
+              {orgs.map((o) => (
+                <li key={o.id}>
+                  <a href={teamHref(o.id)} aria-current={o.id === activeTeamId ? 'page' : undefined}>
+                    <span>{o.name}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </li>
+          <li>
+            <a
+              href={trainingsHref}
+              className="nav-section"
+              aria-current={route.page === 'trainings' ? 'page' : undefined}
+            >
+              研修
+            </a>
+          </li>
+          <li>
+            <a
+              href={licensesHref}
+              className="nav-section"
+              aria-current={route.page === 'licenses' ? 'page' : undefined}
+            >
+              資格
+            </a>
+          </li>
         </ul>
       </nav>
 
       <main id="main" className="main">
-        {route.page === 'person' ? (
+        {route.page === 'trainings' ? (
+          <TrainingsPage
+            data={data}
+            onOpenCell={(personId, column, existing) =>
+              setDialog({ kind: 'training', personId, courseId: column.course?.id, trainingId: existing?.id })
+            }
+            onManageCourses={() => setDialog({ kind: 'trainingCourses' })}
+          />
+        ) : route.page === 'licenses' ? (
+          <LicensesPage
+            data={data}
+            onAddLicense={(personId) => setDialog({ kind: 'license', personId })}
+            onEditLicense={(personId, licenseId) => setDialog({ kind: 'license', personId, licenseId })}
+          />
+        ) : route.page === 'person' ? (
           <PersonPage
             data={data}
             personId={route.id}
             onEvaluate={(personId, skillId) => setDialog({ kind: 'assess', personId, skillId })}
             onTransfer={(personId) => setDialog({ kind: 'transfer', personId })}
-            onAddRecord={(recordKind) => setDialog({ kind: 'record', recordKind, personId: route.id })}
+            onAddRecord={(recordKind) => setDialog({ kind: recordKind, personId: route.id })}
+            onEditTraining={(trainingId) => setDialog({ kind: 'training', personId: route.id, trainingId })}
+            onEditLicense={(licenseId) => setDialog({ kind: 'license', personId: route.id, licenseId })}
             onToast={toast}
           />
         ) : teamId ? (
@@ -136,13 +186,30 @@ export default function App() {
           onSaved={toast}
         />
       )}
-      {dialog?.kind === 'record' && (
+      {dialog?.kind === 'license' && (
         <PersonRecordDialog
-          kind={dialog.recordKind}
           person={data.persons.find((p) => p.id === dialog.personId)!}
+          existing={data.personLicenses.find((l) => l.id === dialog.licenseId)}
+          nameSuggestions={[...new Set(data.personLicenses.filter((l) => l.isActive).map((l) => l.name))].sort(
+            (a, b) => a.localeCompare(b, 'ja'),
+          )}
           onClose={() => setDialog(undefined)}
           onSaved={toast}
         />
+      )}
+      {dialog?.kind === 'training' && (
+        <TrainingDialog
+          data={data}
+          person={data.persons.find((p) => p.id === dialog.personId)!}
+          courseId={dialog.courseId}
+          existing={data.trainings.find((t) => t.id === dialog.trainingId)}
+          onClose={() => setDialog(undefined)}
+          onSaved={toast}
+          onManageCourses={() => setDialog({ kind: 'trainingCourses' })}
+        />
+      )}
+      {dialog?.kind === 'trainingCourses' && (
+        <TrainingCoursesDialog data={data} onClose={() => setDialog(undefined)} onSaved={toast} />
       )}
       {dialog?.kind === 'teamSkill' && (
         <TeamSkillDialog

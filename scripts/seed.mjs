@@ -184,19 +184,29 @@ const licenses = licenseRows.map(([personId, name, acq, exp], i) => ({
   isActive: true,
   createdAt: 1_700_000_000_000 + i,
 }))
+// 研修マスタ(研修名の選択肢)
+const courseNames = ["安全衛生教育", "HACCP基礎研修", "新人指導者研修", "新入社員研修", "官能評価トレーニング", "品質管理基礎"]
+const courses = courseNames.map((name, i) => ({ id: `crs-${i + 1}`, name, isActive: true, createdAt: 1_700_000_000_000 + i }))
+const courseId = (name) => courses.find((c) => c.name === name).id
+// [人, 研修名, 開始(今日からの日数), 終了(今日からの日数。1日だけなら null)]
+// 受講状況は期間から自動判定: 修了 / 受講中(期間内) / 受講予定(開始前)
 const trainingRows = [
-  ['p-001', '新人指導者研修', -300, '修了'],
-  ['p-002', 'HACCP基礎研修', -200, '修了'],
-  ['p-003', '安全衛生教育', -60, '修了'],
-  ['p-004', '新入社員研修', -150, '受講中'],
-  ['p-005', '官能評価トレーニング', -400, '修了'],
+  ["p-001", "新人指導者研修", -300, null],
+  ["p-001", "安全衛生教育", -400, null],
+  ["p-002", "HACCP基礎研修", -200, -170],
+  ["p-003", "安全衛生教育", -60, null],
+  ["p-004", "新入社員研修", -150, 30], // 受講中の例(半年の研修)
+  ["p-007", "安全衛生教育", 20, null], // 受講予定の例
+  ["p-008", "品質管理基礎", -30, 60], // 受講中の例
+  ["p-005", "官能評価トレーニング", -400, -390],
 ]
-const trainings = trainingRows.map(([personId, name, at, completion], i) => ({
+const trainings = trainingRows.map(([personId, name, start, end], i) => ({
   id: `trn-${i + 1}`,
   personId,
+  courseId: courseId(name),
   name,
-  attendedOn: d(at),
-  completion,
+  attendedOn: d(start),
+  endDate: end === null ? null : d(end),
   certificate: null,
   isActive: true,
   createdAt: 1_700_000_000_000 + i,
@@ -205,6 +215,7 @@ const trainings = trainingRows.map(([personId, name, at, completion], i) => ({
 const jobs = []
 for (const l of licenses) jobs.push(put('personLicenses', l.id, strip(l)))
 for (const t of trainings) jobs.push(put('trainings', t.id, strip(t)))
+for (const c of courses) jobs.push(put('trainingCourses', c.id, strip(c)))
 for (const o of orgs) jobs.push(put('orgs', o.id, strip(o)))
 for (const p of persons) jobs.push(put('persons', p.id, strip(p)))
 for (const a of assignments) jobs.push(put('assignments', a.id, strip(a)))
@@ -219,7 +230,7 @@ function strip({ id: _id, ...rest }) {
 }
 
 console.log(
-  `投入完了: チーム${orgs.length} / 人財${persons.length} / 所属履歴${assignments.length} / スキル${skills.length}（版${skillVersions.length}） / 要求${requirements.length} / 評価${assessments.length} / 資格${licenses.length} / 研修${trainings.length}`,
+  `投入完了: チーム${orgs.length} / 人財${persons.length} / 所属履歴${assignments.length} / スキル${skills.length}（版${skillVersions.length}） / 要求${requirements.length} / 評価${assessments.length} / 資格${licenses.length} / 研修${trainings.length}（研修マスタ${courses.length}）`,
 )
 await terminate(db)
 process.exit(0)

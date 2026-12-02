@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { SkillStatus } from './calc'
+import type { ExpiryState, SkillStatus } from './calc'
 import { levelShort, type Level } from './types'
 
 /** ネイティブ <dialog>。フォーカストラップ・Esc・背面の操作無効化をブラウザに任せる */
@@ -79,6 +79,13 @@ export function SkillStatusBadge({ status }: { status: SkillStatus }) {
       <span aria-hidden="true">{icon}</span> {STATUS_LABEL[status]}
     </span>
   )
+}
+
+/** 資格・免許の有効期限の警告。期限内・期限なしは何も出さない */
+export function ExpiryTag({ state }: { state: ExpiryState }) {
+  if (state === 'expired') return <span className="tag tag-expired">期限切れ</span>
+  if (state === 'soon') return <span className="tag tag-draft">まもなく期限</span>
+  return null
 }
 
 /** チーム上部の集計カード。集計値は calc.teamStats が配列で返すので、ここは並べるだけ */

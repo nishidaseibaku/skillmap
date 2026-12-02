@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { activeMembers, currentAssessment, expiryState, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, type Dataset } from './calc'
-import type { Assessment } from './types'
+import { activeMembers, currentAssessment, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
 const assess = (p: Partial<Assessment> & Pick<Assessment, 'personId' | 'skillId' | 'level'>): Assessment => ({
@@ -39,6 +39,7 @@ const base = (): Dataset => ({
   assessments: [],
   personLicenses: [],
   trainings: [],
+  trainingCourses: [],
 })
 
 describe('currentAssessment', () => {
@@ -168,5 +169,169 @@ describe('チームの集計', () => {
     const d = base()
     d.skills[0] = { ...d.skills[0], important: false }
     expect(teamStats(teamSkillRows(d, 'o1'))[0].rate).toBeUndefined()
+  })
+})
+
+const license = (p: Partial<PersonLicense> & Pick<PersonLicense, 'id' | 'personId'>): PersonLicense => ({
+  name: '資格',
+  acquiredOn: '2025-01-01',
+  expiresOn: null,
+  certificate: null,
+  isActive: true,
+  createdAt: 0,
+  ...p,
+})
+
+const training = (p: Partial<Training> & Pick<Training, 'id' | 'personId'>): Training => ({
+  name: '研修',
+  attendedOn: '2026-01-01',
+  endDate: null,
+  certificate: null,
+  isActive: true,
+  createdAt: 0,
+  ...p,
+})
+
+describe('licenseRows', () => {
+  it('期限切れ → まもなく期限 → 期限の近い順 → 期限なし の順に並べる', () => {
+    const d = base()
+    d.personLicenses = [
+      license({ id: 'none', personId: 'p1', expiresOn: null }),
+      license({ id: 'far', personId: 'p1', expiresOn: '2028-01-01' }),
+      license({ id: 'soon', personId: 'p2', expiresOn: '2026-11-01' }),
+      license({ id: 'expired', personId: 'p2', expiresOn: '2026-09-01' }),
+      license({ id: 'near', personId: 'p1', expiresOn: '2027-06-01' }),
+    ]
+    expect(licenseRows(d, 'all', '2026-10-15').map((r) => r.record.id)).toEqual([
+      'expired',
+      'soon',
+      'near',
+      'far',
+      'none',
+    ])
+  })
+  it('取り消した記録と退職者の記録は出さない', () => {
+    const d = base()
+    d.personLicenses = [
+      license({ id: 'ok', personId: 'p1' }),
+      license({ id: 'cancelled', personId: 'p1', isActive: false }),
+      license({ id: 'retired', personId: 'p3' }),
+    ]
+    expect(licenseRows(d, 'all', '2026-10-15').map((r) => r.record.id)).toEqual(['ok'])
+  })
+})
+
+describe('trainingMatrix', () => {
+  const ids = (m: ReturnType<typeof trainingMatrix>) =>
+    m.groups.map((g) => [g.org?.id ?? 'none', g.rows.map((r) => r.person.id)])
+
+  it('在籍者は研修が無くても行に出し、所属ごと(未所属は最後)・社員番号順に並べる', () => {
+    const d = base()
+    d.persons.push(
+      { id: 'p4', empNo: '004', name: 'D', employmentType: '正社員', isActive: true },
+      { id: 'p5', empNo: '010', name: 'E', employmentType: '正社員', isActive: true },
+      { id: 'p6', empNo: '9', name: 'F', employmentType: '正社員', isActive: true },
+    )
+    d.assignments.push(
+      { id: 'g5', personId: 'p5', orgId: 'o2', startDate: '2026-04-01', endDate: null },
+      { id: 'g6', personId: 'p6', orgId: 'o2', startDate: '2026-04-01', endDate: null },
+    )
+    d.trainings = [training({ id: 't1', personId: 'p2', name: '安全' })]
+    // p3 は退職者なので出さない。社員番号は数値として比べる(9 < 010)
+    expect(ids(trainingMatrix(d, 'all'))).toEqual([
+      ['o1', ['p1', 'p2']],
+      ['o2', ['p6', 'p5']],
+      ['none', ['p4']],
+    ])
+    expect(ids(trainingMatrix(d, 'o2'))).toEqual([['o2', ['p6', 'p5']]])
+    expect(ids(trainingMatrix(d, 'none'))).toEqual([['none', ['p4']]])
+  })
+
+  it('同じ研修は開始日が最新の記録を使い、取り消しと退職者の記録は除く', () => {
+    const d = base()
+    d.trainings = [
+      training({ id: 'old', personId: 'p1', name: 'B研修', attendedOn: '2025-01-01' }),
+      training({ id: 'new', personId: 'p1', name: 'B研修', attendedOn: '2026-01-01' }),
+      training({ id: 'a', personId: 'p2', name: 'A研修' }),
+      training({ id: 'x', personId: 'p2', name: 'C研修', isActive: false }),
+      training({ id: 'retired', personId: 'p3', name: 'D研修' }),
+    ]
+    const m = trainingMatrix(d, 'all')
+    expect(m.columns.map((c) => c.name)).toEqual(['A研修', 'B研修'])
+    const [p1, p2] = m.groups[0].rows
+    expect(p1.cells.get('B研修')?.id).toBe('new')
+    expect(p1.cells.has('A研修')).toBe(false)
+    expect(p2.cells.get('A研修')?.id).toBe('a')
+  })
+
+  it('列は有効な研修マスタすべて＋記録が残っている削除済みの研修(名称順)', () => {
+    const d = base()
+    d.trainingCourses = [
+      { id: 'c1', name: 'B研修', isActive: true, createdAt: 0 },
+      { id: 'c2', name: 'D研修', isActive: true, createdAt: 0 },
+      { id: 'c3', name: 'A研修', isActive: false, createdAt: 0 },
+      { id: 'c4', name: 'E研修', isActive: false, createdAt: 0 },
+    ]
+    d.trainings = [training({ id: 'a', personId: 'p1', name: 'A研修' })]
+    const m = trainingMatrix(d, 'all')
+    // D研修は誰も受けていないが、登録できるよう列に出す。E研修は削除済みで記録も無いので出さない
+    expect(m.columns.map((c) => [c.name, c.course?.id])).toEqual([
+      ['A研修', undefined],
+      ['B研修', 'c1'],
+      ['D研修', 'c2'],
+    ])
+  })
+})
+
+describe('trainingStatus', () => {
+  const t = (attendedOn: string, endDate: string | null) => ({ attendedOn, endDate })
+  it('開始前は受講予定、期間中は受講中、終了後は修了', () => {
+    expect(trainingStatus(t('2026-12-10', '2027-05-31'), '2026-12-02')).toBe('受講予定')
+    expect(trainingStatus(t('2026-06-01', '2026-12-02'), '2026-12-02')).toBe('受講中')
+    expect(trainingStatus(t('2026-06-01', '2026-12-01'), '2026-12-02')).toBe('修了')
+  })
+  it('終了日が無い(1日だけの)研修は、当日が受講中・翌日から修了', () => {
+    expect(trainingStatus(t('2026-12-02', null), '2026-12-02')).toBe('受講中')
+    expect(trainingStatus(t('2026-12-01', null), '2026-12-02')).toBe('修了')
+    expect(trainingStatus(t('2026-12-03', null), '2026-12-02')).toBe('受講予定')
+  })
+  it('旧形式(期間なし・手入力の修了状況)の記録は手入力の値を使い、未修了は未受講とみなす', () => {
+    expect(trainingStatus({ attendedOn: '2020-01-01', completion: '受講中' }, '2026-12-02')).toBe('受講中')
+    expect(trainingStatus({ attendedOn: '2020-01-01', completion: '未修了' }, '2026-12-02')).toBe('未受講')
+    expect(trainingStatus({ attendedOn: '2020-01-01', completion: '修了' }, '2026-12-02')).toBe('修了')
+  })
+})
+
+describe('licensesByPerson', () => {
+  it('在籍者は資格が無くても出し、資格は期限切れ → まもなく → 期限の近い順 → 期限なし', () => {
+    const d = base()
+    d.personLicenses = [
+      license({ id: 'none', personId: 'p1', name: 'A', expiresOn: null }),
+      license({ id: 'far', personId: 'p1', name: 'B', expiresOn: '2030-01-01' }),
+      license({ id: 'expired', personId: 'p1', name: 'C', expiresOn: '2026-01-01' }),
+      license({ id: 'soon', personId: 'p1', name: 'D', expiresOn: '2026-11-01' }),
+      license({ id: 'cancelled', personId: 'p1', name: 'E', isActive: false }),
+      license({ id: 'retired', personId: 'p3', name: 'F' }),
+    ]
+    const groups = licensesByPerson(d, 'all', '2026-10-15')
+    expect(groups.map((g) => [g.org?.id, g.rows.map((r) => r.person.id)])).toEqual([['o1', ['p1', 'p2']]])
+    expect(groups[0].rows[0].licenses.map((l) => l.id)).toEqual(['expired', 'soon', 'far', 'none'])
+    expect(groups[0].rows[1].licenses).toEqual([])
+  })
+})
+
+describe('licensesByName', () => {
+  it('資格名ごとにまとめ(名称順)、保有者は期限が気になる人から', () => {
+    const d = base()
+    d.personLicenses = [
+      license({ id: 'x1', personId: 'p1', name: 'フォークリフト', expiresOn: null }),
+      license({ id: 'x2', personId: 'p2', name: 'フォークリフト', expiresOn: '2026-01-01' }),
+      license({ id: 'y1', personId: 'p1', name: 'QC検定' }),
+    ]
+    const items = licensesByName(d, 'all', '2026-10-15')
+    expect(items.map((i) => [i.name, i.holders.map((h) => h.record.id)])).toEqual([
+      ['QC検定', ['y1']],
+      ['フォークリフト', ['x2', 'x1']],
+    ])
   })
 })

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   addDoc,
   collection,
+  deleteField,
   doc,
   onSnapshot,
   serverTimestamp,
@@ -11,7 +12,7 @@ import {
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
 import type { Dataset } from './calc'
-import type { Assessment, Certificate, Completion, Level, Skill } from './types'
+import type { Assessment, Certificate, Level, Skill } from './types'
 
 const NAMES = [
   'persons',
@@ -23,6 +24,7 @@ const NAMES = [
   'assessments',
   'personLicenses',
   'trainings',
+  'trainingCourses',
 ] as const
 
 const empty = (): Dataset => ({
@@ -35,6 +37,7 @@ const empty = (): Dataset => ({
   assessments: [],
   personLicenses: [],
   trainings: [],
+  trainingCourses: [],
 })
 
 export type LoadState =
@@ -261,23 +264,82 @@ export async function addLicense(args: {
   })
 }
 
-export async function addTraining(args: {
+/**
+ * 登録済みの資格・免許を直す(誤記の修正など)。証明書を選んだ場合は追加する。
+ * 更新(再取得)は直さずに新しい記録として登録する運用(古い記録は取り消す)
+ */
+export async function updateLicense(args: {
+  id: string
   personId: string
   name: string
+  acquiredOn: string
+  expiresOn: string | null
+  file: File | null
+}): Promise<void> {
+  const certificate = args.file ? await uploadCertificate(args.personId, args.file) : undefined
+  await updateDoc(doc(db, 'personLicenses', args.id), {
+    name: args.name,
+    acquiredOn: args.acquiredOn,
+    expiresOn: args.expiresOn,
+    ...(certificate ? { certificate } : {}),
+  })
+}
+
+/** 研修受講を登録する。修了状況は保存せず、期間(開始日・終了日)から表示時に判定する */
+export async function addTraining(args: {
+  personId: string
+  courseId: string
+  name: string
   attendedOn: string
-  completion: Completion
+  endDate: string | null
   file: File | null
 }): Promise<void> {
   const certificate = args.file ? await uploadCertificate(args.personId, args.file) : null
   await addDoc(collection(db, 'trainings'), {
     personId: args.personId,
+    courseId: args.courseId,
     name: args.name,
     attendedOn: args.attendedOn,
-    completion: args.completion,
+    endDate: args.endDate,
     certificate,
     isActive: true,
     createdAt: Date.now(),
   })
+}
+
+/**
+ * 登録済みの研修受講の期間を直す(期間の延長・日程変更など)。証明書を選んだ場合は追加する。
+ * 旧形式の記録も、期間を保存した時点で手入力の修了状況を外し、期間からの自動判定に切り替える
+ */
+export async function updateTraining(args: {
+  id: string
+  personId: string
+  attendedOn: string
+  endDate: string | null
+  file: File | null
+}): Promise<void> {
+  const certificate = args.file ? await uploadCertificate(args.personId, args.file) : undefined
+  await updateDoc(doc(db, 'trainings', args.id), {
+    attendedOn: args.attendedOn,
+    endDate: args.endDate,
+    completion: deleteField(),
+    ...(certificate ? { certificate } : {}),
+  })
+}
+
+// ---- 研修マスタ(研修名の選択肢) ----
+// 削除は物理削除せず無効化する。同じ名前を追加し直したときは、無効化したものを戻す。
+
+export async function addTrainingCourse(name: string, existingInactiveId?: string): Promise<void> {
+  if (existingInactiveId) {
+    await updateDoc(doc(db, 'trainingCourses', existingInactiveId), { isActive: true })
+  } else {
+    await addDoc(collection(db, 'trainingCourses'), { name, isActive: true, createdAt: Date.now() })
+  }
+}
+
+export async function removeTrainingCourse(id: string): Promise<void> {
+  await updateDoc(doc(db, 'trainingCourses', id), { isActive: false })
 }
 
 export async function cancelRecord(kind: 'personLicenses' | 'trainings', id: string): Promise<void> {

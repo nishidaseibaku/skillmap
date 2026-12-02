@@ -1,34 +1,39 @@
 import { useState, type FormEvent } from 'react'
-import { MAX_CERTIFICATE_BYTES, addLicense, addTraining } from './data'
+import { MAX_CERTIFICATE_BYTES, addLicense, cancelRecord, updateLicense } from './data'
 import { Dialog, today } from './ui'
-import { COMPLETIONS, type Completion, type Person } from './types'
+import type { Person, PersonLicense } from './types'
 
-/** 資格・免許 / 研修受講履歴の登録ダイアログ。証明書ファイルは任意 */
+/**
+ * 資格・免許の登録・修正ダイアログ。証明書ファイルは任意(研修受講は TrainingDialog)。
+ * existing を渡すと、その記録を修正する(誤記の修正など)。取り消し(物理削除しない)もここからできる。
+ */
 export function PersonRecordDialog({
-  kind,
   person,
+  existing,
+  nameSuggestions = [],
   onClose,
   onSaved,
 }: {
-  kind: 'license' | 'training'
   person: Person
+  existing?: PersonLicense
+  /** 資格名の入力候補(登録済みの資格名)。表記のばらつきを防ぐ */
+  nameSuggestions?: string[]
   onClose: () => void
   onSaved: (message: string) => void
 }) {
-  const isLicense = kind === 'license'
-  const [name, setName] = useState('')
-  const [date, setDate] = useState(today())
-  const [expiresOn, setExpiresOn] = useState('')
-  const [completion, setCompletion] = useState<Completion>('修了')
+  const [name, setName] = useState(existing?.name ?? '')
+  const [date, setDate] = useState(existing?.acquiredOn ?? today())
+  const [expiresOn, setExpiresOn] = useState(existing?.expiresOn ?? '')
   const [file, setFile] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [touched, setTouched] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
 
   const problems = {
-    name: name.trim() ? '' : isLicense ? '資格・免許の名称を入力してください' : '研修名を入力してください',
-    date: date ? '' : isLicense ? '取得日を入力してください' : '受講日を入力してください',
-    expires: isLicense && expiresOn && expiresOn < date ? '有効期限は取得日より後にしてください' : '',
+    name: name.trim() ? '' : '資格・免許の名称を入力してください',
+    date: date ? '' : '取得日を入力してください',
+    expires: expiresOn && expiresOn < date ? '有効期限は取得日より後にしてください' : '',
     file: file && file.size > MAX_CERTIFICATE_BYTES ? 'ファイルは10MBまでです' : '',
   }
   const invalid = Object.values(problems).some(Boolean)
@@ -39,64 +44,78 @@ export function PersonRecordDialog({
     if (invalid || saving) return
     setSaving(true)
     setError(undefined)
+    const fields = { personId: person.id, name: name.trim(), acquiredOn: date, expiresOn: expiresOn || null, file }
     try {
-      if (isLicense) {
-        await addLicense({
-          personId: person.id,
-          name: name.trim(),
-          acquiredOn: date,
-          expiresOn: expiresOn || null,
-          file,
-        })
+      if (existing) {
+        await updateLicense({ id: existing.id, ...fields })
+        onSaved(`${person.name} さんの資格・免許「${fields.name}」を修正しました`)
       } else {
-        await addTraining({ personId: person.id, name: name.trim(), attendedOn: date, completion, file })
+        await addLicense(fields)
+        onSaved(`${person.name} さんの資格・免許「${fields.name}」を登録しました`)
       }
-      onSaved(`${person.name} さんの${isLicense ? '資格・免許' : '研修'}「${name.trim()}」を登録しました`)
       onClose()
     } catch (err) {
-      setError(`登録できませんでした。入力内容はそのまま残っています。もう一度お試しください。(${(err as Error).message})`)
+      setError(`保存できませんでした。入力内容はそのまま残っています。もう一度お試しください。(${(err as Error).message})`)
+      setSaving(false)
+    }
+  }
+
+  async function cancel() {
+    if (!existing || saving) return
+    setSaving(true)
+    try {
+      await cancelRecord('personLicenses', existing.id)
+      onSaved(`${person.name} さんの資格・免許「${existing.name}」を取り消しました`)
+      onClose()
+    } catch (err) {
+      setError(`取り消せませんでした。もう一度お試しください。(${(err as Error).message})`)
       setSaving(false)
     }
   }
 
   return (
-    <Dialog title={isLicense ? '資格・免許を登録' : '研修受講を登録'} onClose={onClose}>
+    <Dialog title={existing ? '資格・免許を修正' : '資格・免許を登録'} onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <p className="dialog-sub">
           <b>{person.name}</b> さん
         </p>
         <div className="field">
-          <label htmlFor="rec-name">{isLicense ? '資格・免許' : '研修名'}</label>
-          <input id="rec-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+          <label htmlFor="rec-name">資格・免許</label>
+          <input
+            id="rec-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="off"
+            list="license-names"
+          />
+          <datalist id="license-names">
+            {nameSuggestions.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
           {touched && problems.name && <p className="error-text">{problems.name}</p>}
         </div>
         <div className="field-row">
           <div className="field">
-            <label htmlFor="rec-date">{isLicense ? '取得日' : '受講日'}</label>
+            <label htmlFor="rec-date">取得日</label>
             <input id="rec-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             {touched && problems.date && <p className="error-text">{problems.date}</p>}
           </div>
-          {isLicense ? (
-            <div className="field">
-              <label htmlFor="rec-expires">有効期限（なければ空欄）</label>
-              <input id="rec-expires" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-              {touched && problems.expires && <p className="error-text">{problems.expires}</p>}
-            </div>
-          ) : (
-            <div className="field">
-              <label htmlFor="rec-completion">修了状況</label>
-              <select id="rec-completion" value={completion} onChange={(e) => setCompletion(e.target.value as Completion)}>
-                {COMPLETIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="field">
+            <label htmlFor="rec-expires">有効期限（なければ空欄）</label>
+            <input id="rec-expires" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+            {touched && problems.expires && <p className="error-text">{problems.expires}</p>}
+          </div>
         </div>
+        {existing && (
+          <p className="hint">
+            資格を更新（再取得）した場合は、ここで直さずに新しく登録し、古い記録を取り消してください。履歴が残ります。
+          </p>
+        )}
         <div className="field">
-          <label htmlFor="rec-file">証明書（任意）</label>
+          <label htmlFor="rec-file">
+            {existing?.certificate ? '証明書（登録済み。追加する場合のみ選択）' : '証明書（任意）'}
+          </label>
           <input
             id="rec-file"
             type="file"
@@ -111,11 +130,26 @@ export function PersonRecordDialog({
           </p>
         )}
         <div className="dialog-actions">
+          {existing &&
+            (confirmCancel ? (
+              <span className="spacer">
+                <button type="button" className="btn small danger" onClick={cancel} disabled={saving}>
+                  取り消す（確定）
+                </button>{' '}
+                <button type="button" className="btn small" onClick={() => setConfirmCancel(false)}>
+                  戻る
+                </button>
+              </span>
+            ) : (
+              <button type="button" className="btn small spacer" onClick={() => setConfirmCancel(true)}>
+                この記録を取り消す
+              </button>
+            ))}
           <button type="button" className="btn" onClick={onClose} disabled={saving}>
             キャンセル
           </button>
           <button type="submit" className="btn primary" disabled={saving}>
-            {saving ? '登録中…' : error ? '再試行して登録' : '登録'}
+            {saving ? '保存中…' : error ? '再試行して保存' : existing ? '修正' : '登録'}
           </button>
         </div>
       </form>
