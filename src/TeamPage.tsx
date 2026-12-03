@@ -1,16 +1,25 @@
-import { useState, type DragEvent, type KeyboardEvent } from 'react'
+import { Fragment, useState, type DragEvent, type KeyboardEvent } from 'react'
 import {
+  ALL_TAB,
   activeMembers,
+  departmentOf,
+  groupRowsByTab,
   currentAssessment,
   isStaleCriteria,
   moveId,
+  rowsInTab,
   teamSkillRows,
   teamStats,
+  teamTabs,
   type Dataset,
 } from './calc'
-import { reorderRequirements } from './data'
+import { reorderRequirements, setSkillCore } from './data'
 import { personHref } from './router'
+import type { Skill } from './types'
 import { LevelBadge, StatCards, Unrated } from './ui'
+
+/** 雇用区分の切り替え。現時点ではどちらを選んでも同じ表示(区分ごとの表示は今後の対応) */
+type StaffKind = '社員' | 'パート'
 
 export function TeamPage({
   data,
@@ -18,30 +27,71 @@ export function TeamPage({
   onEvaluate,
   onAddSkill,
   onEditSkill,
+  onManageTabs,
+  onAddPerson,
   onToast,
 }: {
   data: Dataset
   orgId: string
   onEvaluate: (personId: string, skillId: string) => void
-  onAddSkill: () => void
+  /** tabId: 表示中のタブ(all のときは null)。追加したスキルをそのタブに入れる */
+  onAddSkill: (tabId: string | null) => void
   onEditSkill: (requirementId: string) => void
+  onManageTabs: () => void
+  onAddPerson: () => void
   onToast: (message: string) => void
 }) {
   const [dragId, setDragId] = useState<string>()
   const [over, setOver] = useState<{ id: string; after: boolean }>()
+  // 選んだタブはチームごとに覚えておく(チームを行き来しても戻る)
+  const [tabByOrg, setTabByOrg] = useState<Record<string, string>>({})
+  const [staffKind, setStaffKind] = useState<StaffKind>('社員')
+  const [savingCore, setSavingCore] = useState<Set<string>>(new Set())
 
   const org = data.orgs.find((o) => o.id === orgId)
   if (!org) return <p className="empty">チームが見つかりません。</p>
 
-  const members = activeMembers(data.persons, data.assignments, orgId)
-  const rows = teamSkillRows(data, orgId)
-  const ids = rows.map((r) => r.requirement.id)
+  const tabs = teamTabs(data, orgId)
+  const chosen = tabByOrg[orgId]
+  // 未選択、または選んでいたタブが削除された場合は左端の all
+  const tabKey = tabs.some((t) => t.id === chosen) ? chosen : ALL_TAB
+  const selectTab = (key: string) => setTabByOrg((m) => ({ ...m, [orgId]: key }))
 
+  const members = activeMembers(data.persons, data.assignments, orgId)
+  const allRows = teamSkillRows(data, orgId)
+  // all ではタブの並び順にまとめ、まとまりごとにタブ名の見出し行を出す(タブが無いチームは見出しなし)
+  const showGroupHeads = tabKey === ALL_TAB && tabs.length > 0
+  const groups = showGroupHeads ? groupRowsByTab(allRows, tabs) : [{ tab: undefined, rows: rowsInTab(allRows, tabKey) }]
+  const rows = groups.flatMap((g) => g.rows)
+  const allIds = allRows.map((r) => r.requirement.id)
+  const ids = rows.map((r) => r.requirement.id)
+  // 並び替えは同じまとまり(タブ)の中だけ。別のタブへ移すときはスキルの編集画面でタブを選ぶ
+  const groupOf = new Map(groups.flatMap((g, gi) => g.rows.map((r) => [r.requirement.id, gi] as const)))
+  const sameGroup = (a: string, b: string) => groupOf.get(a) === groupOf.get(b)
+  const columnCount = 6 + members.length
+
+  // 並び順はチーム全体で1つ。タブで絞り込んでいても、全体の並びの中で動かして保存する
   function persist(next: string[]) {
-    if (next.join() === ids.join()) return
+    if (next.join() === allIds.join()) return
     reorderRequirements(next).catch((err: Error) =>
       onToast(`並び順を保存できませんでした。もう一度お試しください。(${err.message})`),
     )
+  }
+
+  async function toggleCore(skill: Skill, important: boolean) {
+    setSavingCore((s) => new Set(s).add(skill.id))
+    try {
+      await setSkillCore(skill, important)
+      onToast(important ? `「${skill.name}」をコアスキルにしました` : `「${skill.name}」をコアスキルから外しました`)
+    } catch (err) {
+      onToast(`コアスキルの設定を保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
+    } finally {
+      setSavingCore((s) => {
+        const next = new Set(s)
+        next.delete(skill.id)
+        return next
+      })
+    }
   }
 
   const endDrag = () => {
@@ -50,7 +100,7 @@ export function TeamPage({
   }
 
   function onRowDragOver(e: DragEvent<HTMLTableRowElement>, id: string) {
-    if (!dragId) return
+    if (!dragId || !sameGroup(dragId, id)) return
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
     const rect = e.currentTarget.getBoundingClientRect()
@@ -59,134 +109,226 @@ export function TeamPage({
 
   function onRowDrop(e: DragEvent<HTMLTableRowElement>) {
     e.preventDefault()
-    if (dragId && over && dragId !== over.id) persist(moveId(ids, dragId, over.id, over.after))
+    if (dragId && over && dragId !== over.id) persist(moveId(allIds, dragId, over.id, over.after))
     endDrag()
   }
 
-  // キーボードでも並べ替えられるようにする(↑↓)
+  // キーボードでも並べ替えられるようにする(↑↓)。表示中の行の隣と入れ替える
   function onHandleKeyDown(e: KeyboardEvent<HTMLButtonElement>, id: string) {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
     const i = ids.indexOf(id)
     const target = ids[e.key === 'ArrowUp' ? i - 1 : i + 1]
-    if (target) persist(moveId(ids, id, target, e.key === 'ArrowDown'))
+    if (target && sameGroup(id, target)) persist(moveId(allIds, id, target, e.key === 'ArrowDown'))
   }
+
+  const tabItems = [{ key: ALL_TAB, name: 'all' }, ...tabs.map((t) => ({ key: t.id, name: t.name }))]
+  const usedInTeams = (skillId: string) =>
+    new Set(data.requirements.filter((r) => r.skillId === skillId && r.isActive).map((r) => r.orgId)).size
 
   return (
     <>
       <header className="page-head person-head">
-        <h1>{org.name}</h1>
-        <button type="button" className="btn primary" onClick={onAddSkill}>
-          スキルを追加
-        </button>
+        <div>
+          {departmentOf(data, org) && <p className="muted dept-name">{departmentOf(data, org)?.name}</p>}
+          <h1>{org.name}</h1>
+        </div>
+        <div className="head-actions">
+          <button type="button" className="btn" onClick={onAddPerson}>
+            氏名を追加
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => onAddSkill(tabKey === ALL_TAB ? null : tabKey)}
+          >
+            スキルを追加
+          </button>
+        </div>
       </header>
 
-      {rows.length > 0 && <StatCards stats={teamStats(rows)} />}
+      {allRows.length > 0 && <StatCards stats={teamStats(allRows)} />}
 
-      {rows.length === 0 ? (
-        <p className="empty">このチームにはまだスキルが登録されていません。</p>
-      ) : (
-        <section aria-label="力量マトリクス">
-          <div className="table-wrap">
-            <table className="matrix">
-              <thead>
-                <tr>
-                  <th className="sticky-col handle-col" scope="col">
-                    <span className="sr-only">並び替え</span>
-                  </th>
-                  <th className="sticky-col core-col" scope="col">
-                    コア
-                  </th>
-                  <th className="sticky-col skill-col" scope="col">
-                    スキル
-                  </th>
-                  <th scope="col">基準</th>
-                  {members.map((m) => (
-                    <th key={m.id} scope="col" className="member-col">
-                      <a href={personHref(m.id)}>{m.name}</a>
+      <div className="team-tabs">
+        <div role="tablist" aria-label="スキルの分類">
+          {tabItems.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              id={`team-tab-${t.key}`}
+              aria-selected={t.key === tabKey}
+              aria-controls="team-tabpanel"
+              className="team-tab"
+              onClick={() => selectTab(t.key)}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="btn small tab-edit" onClick={onManageTabs}>
+          ＋ タブを追加・編集
+        </button>
+      </div>
+
+      <div id="team-tabpanel" role="tabpanel" aria-labelledby={`team-tab-${tabKey}`} className="team-tabpanel">
+        <fieldset className="staff-kind">
+          <legend className="sr-only">表示する雇用区分</legend>
+          {(['社員', 'パート'] as const).map((k) => (
+            <label key={k}>
+              <input
+                type="radio"
+                name="staff-kind"
+                value={k}
+                checked={staffKind === k}
+                onChange={() => setStaffKind(k)}
+              />
+              {k}
+            </label>
+          ))}
+        </fieldset>
+
+        {allRows.length === 0 ? (
+          <p className="empty">
+            このチームにはまだスキルが登録されていません（メンバー {members.length}人）。「スキルを追加」から登録してください。
+          </p>
+        ) : rows.length === 0 ? (
+          <p className="empty">
+            このタブにはまだスキルがありません。「スキルを追加」で追加するか、スキル名を押して編集画面でこのタブを選んでください。
+          </p>
+        ) : (
+          <section aria-label="力量マトリクス">
+            <div className="table-wrap">
+              <table className="matrix">
+                <thead>
+                  <tr>
+                    <th className="sticky-col handle-col" scope="col">
+                      <span className="sr-only">並び替え</span>
                     </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const id = r.requirement.id
-                  const dropClass =
-                    over?.id === id && dragId !== id ? (over.after ? ' drop-after' : ' drop-before') : ''
-                  return (
-                    <tr
-                      key={id}
-                      className={`${dragId === id ? 'dragging' : ''}${dropClass}`}
-                      onDragOver={(e) => onRowDragOver(e, id)}
-                      onDrop={onRowDrop}
-                    >
-                      <td className="sticky-col handle-col">
-                      <button
-                        type="button"
-                        className="drag-handle"
-                        draggable
-                        title="ドラッグして並び替え（↑↓キーでも移動できます）"
-                        aria-label={`${r.skill.name}の並び順を変更。上下キーで移動`}
-                        onDragStart={(e) => {
-                          e.dataTransfer.effectAllowed = 'move'
-                          e.dataTransfer.setData('text/plain', id)
-                          const tr = e.currentTarget.closest('tr')
-                          if (tr) e.dataTransfer.setDragImage(tr, 16, 16)
-                          setDragId(id)
-                        }}
-                        onDragEnd={endDrag}
-                        onKeyDown={(e) => onHandleKeyDown(e, id)}
+                    <th className="sticky-col core-col" scope="col" title="チェックするとコアスキルになります">
+                      コア
+                    </th>
+                    <th className="sticky-col skill-col" scope="col">
+                      スキル
+                    </th>
+                    <th scope="col">基準</th>
+                    <th scope="col" className="num-col">
+                      適正人数
+                    </th>
+                    <th scope="col" className="num-col" title="評価3以上の人数">
+                      習得人数
+                    </th>
+                    {members.map((m) => (
+                      <th key={m.id} scope="col" className="member-col">
+                        <a href={personHref(m.id)}>{m.name}</a>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((g, gi) => (
+                    <Fragment key={g.tab?.id ?? `none-${gi}`}>
+                      {showGroupHeads && (
+                        <tr className="tab-group-head">
+                          <th colSpan={columnCount} scope="colgroup">
+                            <span>{g.tab?.name ?? '未分類'}</span>
+                          </th>
+                        </tr>
+                      )}
+                  {g.rows.map((r) => {
+                    const id = r.requirement.id
+                    const dropClass =
+                      over?.id === id && dragId !== id ? (over.after ? ' drop-after' : ' drop-before') : ''
+                    const shared = usedInTeams(r.skill.id) > 1
+                    return (
+                      <tr
+                        key={id}
+                        className={`${dragId === id ? 'dragging' : ''}${dropClass}${r.shortage > 0 ? ' row-short' : ''}`}
+                        onDragOver={(e) => onRowDragOver(e, id)}
+                        onDrop={onRowDrop}
                       >
-                        ⋮⋮
-                      </button>
-                      </td>
-                      <td className="sticky-col core-col core-mark">
-                        {r.skill.important && (
-                          <>
-                            <span aria-hidden="true">〇</span>
-                            <span className="sr-only">コアスキル</span>
-                          </>
-                        )}
-                      </td>
-                      <th className="sticky-col skill-col" scope="row">
-                        <div className="skill-cell">
+                        <td className="sticky-col handle-col">
                           <button
                             type="button"
-                            className="link-btn"
-                            title="クリックして編集"
-                            onClick={() => onEditSkill(id)}
+                            className="drag-handle"
+                            draggable
+                            title="ドラッグして並び替え（↑↓キーでも移動できます）"
+                            aria-label={`${r.skill.name}の並び順を変更。上下キーで移動`}
+                            onDragStart={(e) => {
+                              e.dataTransfer.effectAllowed = 'move'
+                              e.dataTransfer.setData('text/plain', id)
+                              const tr = e.currentTarget.closest('tr')
+                              if (tr) e.dataTransfer.setDragImage(tr, 16, 16)
+                              setDragId(id)
+                            }}
+                            onDragEnd={endDrag}
+                            onKeyDown={(e) => onHandleKeyDown(e, id)}
                           >
-                            {r.skill.name}
+                            ⋮⋮
                           </button>
-                        </div>
-                      </th>
-                      <td className="criteria-cell">{r.skill.criteria}</td>
-                      {members.map((m) => {
-                        const cur = currentAssessment(data.assessments, m.id, r.skill.id)
-                        const below = cur !== undefined && cur.level < r.requirement.masteryLevel
-                        const stale = cur !== undefined && isStaleCriteria(data, cur)
-                        const label = cur ? `レベル${cur.level}` : '未評価'
-                        return (
-                          <td key={m.id} className="cell-td">
+                        </td>
+                        <td className="sticky-col core-col">
+                          <input
+                            type="checkbox"
+                            className="core-check"
+                            checked={r.skill.important}
+                            disabled={savingCore.has(r.skill.id)}
+                            aria-label={`${r.skill.name}をコアスキルにする`}
+                            title={
+                              shared
+                                ? 'このスキルは他のチームでも使われています。コアの設定は全チーム共通です'
+                                : 'チェックするとコアスキルになります'
+                            }
+                            onChange={(e) => toggleCore(r.skill, e.target.checked)}
+                          />
+                        </td>
+                        <th className="sticky-col skill-col" scope="row">
+                          <div className="skill-cell">
                             <button
                               type="button"
-                              className={`cell ${below || !cur ? 'below' : ''}`}
-                              aria-label={`${m.name}、${r.skill.name}: ${label}${stale ? '、旧基準での評価' : ''}。評価を登録`}
-                              onClick={() => onEvaluate(m.id, r.skill.id)}
+                              className="link-btn"
+                              title="クリックして編集"
+                              onClick={() => onEditSkill(id)}
                             >
-                              {cur ? <LevelBadge level={cur.level} compact dashed={stale} /> : <Unrated />}
+                              {r.skill.name}
                             </button>
-                          </td>
-                        )
-                      })}
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+                          </div>
+                        </th>
+                        <td className="criteria-cell">{r.skill.criteria}</td>
+                        <td className="num-col">{r.requirement.requiredCount}人</td>
+                        <td className={`num-col${r.shortage > 0 ? ' num-short' : ''}`}>
+                          {r.masteredCount}人
+                          {r.shortage > 0 && <small>（{r.shortage}人不足）</small>}
+                        </td>
+                        {members.map((m) => {
+                          const cur = currentAssessment(data.assessments, m.id, r.skill.id)
+                          const below = cur !== undefined && cur.level < r.requirement.masteryLevel
+                          const stale = cur !== undefined && isStaleCriteria(data, cur)
+                          const label = cur ? `レベル${cur.level}` : '未評価'
+                          return (
+                            <td key={m.id} className="cell-td">
+                              <button
+                                type="button"
+                                className={`cell ${below || !cur ? 'below' : ''}`}
+                                aria-label={`${m.name}、${r.skill.name}: ${label}${stale ? '、旧基準での評価' : ''}。評価を登録`}
+                                onClick={() => onEvaluate(m.id, r.skill.id)}
+                              >
+                                {cur ? <LevelBadge level={cur.level} compact dashed={stale} /> : <Unrated dash />}
+                              </button>
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    )
+                  })}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+      </div>
     </>
   )
 }

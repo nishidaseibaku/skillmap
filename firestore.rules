@@ -8,8 +8,9 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function isAppCollection(c) {
       return c in [
-        'persons', 'orgs', 'assignments', 'skills', 'skillVersions',
-        'requirements', 'assessments', 'personLicenses', 'trainings', 'trainingCourses'
+        'persons', 'departments', 'orgs', 'assignments', 'skills', 'skillVersions',
+        'requirements', 'assessments', 'personLicenses', 'trainings', 'trainingCourses',
+        'skillTabs'
       ];
     }
 

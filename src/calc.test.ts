@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeMembers, currentAssessment, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, groupRowsByTab, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -13,6 +13,7 @@ const assess = (p: Partial<Assessment> & Pick<Assessment, 'personId' | 'skillId'
 })
 
 const base = (): Dataset => ({
+  departments: [],
   persons: [
     { id: 'p1', empNo: '001', name: 'A', employmentType: '正社員', isActive: true },
     { id: 'p2', empNo: '002', name: 'B', employmentType: '正社員', isActive: true },
@@ -40,6 +41,7 @@ const base = (): Dataset => ({
   personLicenses: [],
   trainings: [],
   trainingCourses: [],
+  skillTabs: [],
 })
 
 describe('currentAssessment', () => {
@@ -317,6 +319,96 @@ describe('licensesByPerson', () => {
     expect(groups.map((g) => [g.org?.id, g.rows.map((r) => r.person.id)])).toEqual([['o1', ['p1', 'p2']]])
     expect(groups[0].rows[0].licenses.map((l) => l.id)).toEqual(['expired', 'soon', 'far', 'none'])
     expect(groups[0].rows[1].licenses).toEqual([])
+  })
+})
+
+describe('parseStructure', () => {
+  it('字下げなしの行を部門、字下げした行(半角・全角空白、タブ)をチームとして読む', () => {
+    const plan = parseStructure('醸造部門\n  製造チーム\n\u3000\u3000営業チーム\n\n飼料部門\n\t製造チーム\n\t製造チーム\n')
+    expect(plan.errors).toEqual([])
+    expect(plan.departments).toEqual([
+      { name: '醸造部門', teams: ['製造チーム', '営業チーム'] },
+      { name: '飼料部門', teams: ['製造チーム'] },
+    ])
+  })
+  it('部門より前のチームはエラーにする', () => {
+    expect(parseStructure('  製造チーム\n醸造部門').errors).toHaveLength(1)
+  })
+})
+
+describe('orgsByDepartment / orgLabel', () => {
+  it('部門の順・部門内の順でまとめ、部門未設定のチームは最後。ラベルには部門名を付ける', () => {
+    const d = base()
+    d.departments = [
+      { id: 'd2', name: '飼料部門', order: 2, isActive: true },
+      { id: 'd1', name: '醸造部門', order: 1, isActive: true },
+    ]
+    d.orgs = [
+      { id: 'x', name: '旧チーム', isActive: true },
+      { id: 'a', name: '営業チーム', isActive: true, departmentId: 'd1', order: 2 },
+      { id: 'b', name: '製造チーム', isActive: true, departmentId: 'd1', order: 1 },
+      { id: 'c', name: '製造チーム', isActive: true, departmentId: 'd2', order: 1 },
+    ]
+    const groups = orgsByDepartment(d)
+    expect(groups.map((g) => [g.department?.name, g.orgs.map((o) => o.id)])).toEqual([
+      ['醸造部門', ['b', 'a']],
+      ['飼料部門', ['c']],
+      [undefined, ['x']],
+    ])
+    expect(orgLabel(d, d.orgs[3])).toBe('飼料部門 / 製造チーム')
+    expect(orgLabel(d, d.orgs[0])).toBe('旧チーム')
+  })
+})
+
+describe('groupRowsByTab', () => {
+  it('タブの並び順にまとめ、未分類(削除済みタブを含む)は最後。空のまとまりは出さない', () => {
+    const d = base()
+    d.skills.push({ id: 's3', name: '三', criteria: '', important: false, isActive: true, version: 1 })
+    d.requirements = [
+      { id: 'r1', orgId: 'o1', skillId: 's1', requiredCount: 1, masteryLevel: 3, isActive: true, order: 1, tabId: 't2' },
+      { id: 'r2', orgId: 'o1', skillId: 's2', requiredCount: 1, masteryLevel: 3, isActive: true, order: 2, tabId: 'gone' },
+      { id: 'r3', orgId: 'o1', skillId: 's3', requiredCount: 1, masteryLevel: 3, isActive: true, order: 3, tabId: 't1' },
+    ]
+    d.skillTabs = [
+      { id: 't1', orgId: 'o1', name: '製造', order: 1, isActive: true, createdAt: 1 },
+      { id: 't2', orgId: 'o1', name: '出荷', order: 2, isActive: true, createdAt: 2 },
+      { id: 't3', orgId: 'o1', name: '空', order: 3, isActive: true, createdAt: 3 },
+    ]
+    const groups = groupRowsByTab(teamSkillRows(d, 'o1'), teamTabs(d, 'o1'))
+    expect(groups.map((g) => [g.tab?.name, g.rows.map((r) => r.requirement.id)])).toEqual([
+      ['製造', ['r3']],
+      ['出荷', ['r1']],
+      [undefined, ['r2']],
+    ])
+  })
+})
+
+describe('sameEmpNo', () => {
+  it('先頭の0や前後の空白だけが違う番号は同じとみなす', () => {
+    expect(sameEmpNo('0001', '00001')).toBe(true)
+    expect(sameEmpNo(' 1001', '1001')).toBe(true)
+    expect(sameEmpNo('0', '000')).toBe(true)
+    expect(sameEmpNo('1001', '1002')).toBe(false)
+    expect(sameEmpNo('A01', 'A1')).toBe(false)
+  })
+})
+
+describe('teamTabs / rowsInTab', () => {
+  it('有効なタブだけを並び順で返し、タブにはそのタブのスキルだけ、all には全スキルを出す', () => {
+    const d = base()
+    d.skillTabs = [
+      { id: 't2', orgId: 'o1', name: '包装', order: 2, isActive: true, createdAt: 1 },
+      { id: 't1', orgId: 'o1', name: '製造', order: 1, isActive: true, createdAt: 2 },
+      { id: 't3', orgId: 'o1', name: '削除済み', order: 3, isActive: false, createdAt: 3 },
+      { id: 't4', orgId: 'o2', name: '他チーム', order: 1, isActive: true, createdAt: 4 },
+    ]
+    d.requirements[0].tabId = 't1'
+    d.requirements[1].tabId = 't3' // 削除済みタブのスキルは all にだけ出る
+    expect(teamTabs(d, 'o1').map((t) => t.id)).toEqual(['t1', 't2'])
+    const rows = teamSkillRows(d, 'o1')
+    expect(rowsInTab(rows, 't1').map((r) => r.skill.id)).toEqual(['s1'])
+    expect(rowsInTab(rows, 't2')).toEqual([])
+    expect(rowsInTab(rows, ALL_TAB).map((r) => r.skill.id)).toEqual(['s1', 's2'])
   })
 })
 

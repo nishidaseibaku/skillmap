@@ -1,21 +1,22 @@
 import { useState, type FormEvent } from 'react'
-import type { Dataset } from './calc'
-import { createSkillForTeam, linkSkillToTeam, removeSkillFromTeam, updateSkillAndRequirement } from './data'
+import { teamTabs, type Dataset } from './calc'
+import { createSkillForTeam, removeSkillFromTeam, updateSkillAndRequirement } from './data'
 import { Dialog } from './ui'
 
-const NEW = '__new__'
-
-/** チームのスキル一覧から開くスキル管理ダイアログ。追加(requirementId なし)・編集・外す */
+/** チームのスキル一覧から開くスキル管理ダイアログ。新しいスキルの追加(requirementId なし)・編集・外す */
 export function TeamSkillDialog({
   data,
   orgId,
   requirementId,
+  initialTabId,
   onClose,
   onSaved,
 }: {
   data: Dataset
   orgId: string
   requirementId?: string
+  /** 追加時に選んでおくタブ(表示中のタブ)。all・未分類は null */
+  initialTabId?: string | null
   onClose: () => void
   onSaved: (message: string) => void
 }) {
@@ -24,13 +25,6 @@ export function TeamSkillDialog({
   const skill = requirement ? data.skills.find((s) => s.id === requirement.skillId) : undefined
   const editing = !!(requirement && skill)
 
-  // 追加時に選べる既存スキル: このチームが現在要求していないもの(外したものも含む)
-  const requiredNow = new Set(
-    data.requirements.filter((r) => r.orgId === orgId && r.isActive).map((r) => r.skillId),
-  )
-  const candidates = data.skills
-    .filter((s) => s.isActive && !requiredNow.has(s.id))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ja'))
   // 追加したスキルはチームの一覧の末尾に置く
   const nextOrder =
     Math.max(0, ...data.requirements.filter((r) => r.orgId === orgId && r.isActive).map((r) => r.order ?? 0)) + 1
@@ -38,20 +32,23 @@ export function TeamSkillDialog({
     ? data.skillVersions.filter((v) => v.skillId === skill.id).sort((a, b) => b.version - a.version)
     : []
 
-  const [existingId, setExistingId] = useState(NEW)
   const [name, setName] = useState(skill?.name ?? '')
   const [criteria, setCriteria] = useState(skill?.criteria ?? '')
   const [important, setImportant] = useState(skill?.important ?? false)
   const [count, setCount] = useState(String(requirement?.requiredCount ?? 1))
+  const tabs = teamTabs(data, orgId)
+  const [tabId, setTabId] = useState<string>(() => {
+    const t = requirement ? requirement.tabId : initialTabId
+    return t && tabs.some((x) => x.id === t) ? t : ''
+  })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [touched, setTouched] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
 
-  const useExisting = !editing && existingId !== NEW
   const countNum = Number(count)
   const problems = {
-    name: useExisting || name.trim() ? '' : 'スキル名を入力してください',
+    name: name.trim() ? '' : 'スキル名を入力してください',
     count: Number.isInteger(countNum) && countNum >= 0 ? '' : '0以上の整数を入力してください',
   }
   const invalid = Object.values(problems).some(Boolean)
@@ -88,6 +85,7 @@ export function TeamSkillDialog({
     setTouched(true)
     if (invalid || saving) return
     const input = { name: name.trim(), criteria: criteria.trim(), important }
+    const tab = tabId || null
     if (editing) {
       return runWith(async () => {
         const v = await updateSkillAndRequirement({
@@ -95,27 +93,13 @@ export function TeamSkillDialog({
           skill: input,
           requirementId: requirement.id,
           requiredCount: countNum,
+          tabId: tab,
         })
         return v ? `スキル「${input.name}」を更新しました（基準の版 v${v}）` : `スキル「${input.name}」を更新しました`
       })
     }
-    if (useExisting) {
-      const target = data.skills.find((s) => s.id === existingId)!
-      const previous = data.requirements.find((r) => r.orgId === orgId && r.skillId === existingId)
-      return run(
-        () =>
-          linkSkillToTeam({
-            skillId: existingId,
-            orgId,
-            requiredCount: countNum,
-            order: nextOrder,
-            existingRequirementId: previous?.id,
-          }),
-        `「${target.name}」を${org.name}に追加しました`,
-      )
-    }
     return run(
-      () => createSkillForTeam({ skill: input, orgId, requiredCount: countNum, order: nextOrder }),
+      () => createSkillForTeam({ skill: input, orgId, requiredCount: countNum, order: nextOrder, tabId: tab }),
       `スキル「${input.name}」を${org.name}に追加しました`,
     )
   }
@@ -123,22 +107,7 @@ export function TeamSkillDialog({
   return (
     <Dialog title={editing ? 'スキルを編集' : 'スキルを追加'} onClose={onClose} wide>
       <form onSubmit={submit} noValidate>
-        {!editing && (
-          <div className="field">
-            <label htmlFor="ts-existing">スキル</label>
-            <select id="ts-existing" value={existingId} onChange={(e) => setExistingId(e.target.value)}>
-              <option value={NEW}>新しいスキルを作る</option>
-              {candidates.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {!useExisting && (
-          <>
+        <>
             <div className="field">
               <label htmlFor="ts-name">スキル名</label>
               <input id="ts-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
@@ -172,10 +141,21 @@ export function TeamSkillDialog({
                 </ul>
               </details>
             )}
-          </>
-        )}
+        </>
 
         <div className="field" style={{ marginTop: 14 }}>
+          <label htmlFor="ts-tab">タブ（{org.name}）</label>
+          <select id="ts-tab" value={tabId} onChange={(e) => setTabId(e.target.value)} style={{ width: 'auto' }}>
+            <option value="">未分類（「all」にだけ表示）</option>
+            {tabs.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field">
           <label htmlFor="ts-count">適正人数（{org.name}）</label>
           <input
             id="ts-count"

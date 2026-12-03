@@ -109,11 +109,17 @@ const skillVersions = [
   { id: 'sk-1-v2', skillId: 'sk-1', version: 2, name: '浸麦槽の水位・水温管理', criteria: '手順書通りに設定し、異常時に報告できる', important: true, createdAt: 1_790_000_000_000 },
 ]
 
+// チーム画面のタブ(スキルの分類)。品質管理チームはタブなし(all だけ)の例
+const skillTabs = [
+  { id: 'tab-1', orgId: 'org-1', name: '製造', order: 1, isActive: true, createdAt: 1_700_000_000_000 },
+  { id: 'tab-2', orgId: 'org-1', name: '出荷', order: 2, isActive: true, createdAt: 1_700_000_000_001 },
+]
+
 const requirements = [
-  { id: 'r-1', orgId: 'org-1', skillId: 'sk-1', requiredCount: 3, masteryLevel: 3, isActive: true, order: 1 },
-  { id: 'r-2', orgId: 'org-1', skillId: 'sk-2', requiredCount: 2, masteryLevel: 3, isActive: true, order: 2 },
-  { id: 'r-3', orgId: 'org-1', skillId: 'sk-3', requiredCount: 2, masteryLevel: 3, isActive: true, order: 3 },
-  { id: 'r-4', orgId: 'org-1', skillId: 'sk-4', requiredCount: 2, masteryLevel: 3, isActive: true, order: 4 },
+  { id: 'r-1', orgId: 'org-1', skillId: 'sk-1', requiredCount: 3, masteryLevel: 3, isActive: true, order: 1, tabId: 'tab-1' },
+  { id: 'r-2', orgId: 'org-1', skillId: 'sk-2', requiredCount: 2, masteryLevel: 3, isActive: true, order: 2, tabId: 'tab-1' },
+  { id: 'r-3', orgId: 'org-1', skillId: 'sk-3', requiredCount: 2, masteryLevel: 3, isActive: true, order: 3, tabId: 'tab-1' },
+  { id: 'r-4', orgId: 'org-1', skillId: 'sk-4', requiredCount: 2, masteryLevel: 3, isActive: true, order: 4, tabId: 'tab-2' },
   { id: 'r-5', orgId: 'org-2', skillId: 'sk-5', requiredCount: 2, masteryLevel: 3, isActive: true, order: 1 },
   { id: 'r-6', orgId: 'org-2', skillId: 'sk-6', requiredCount: 2, masteryLevel: 3, isActive: true, order: 2 },
   { id: 'r-7', orgId: 'org-2', skillId: 'sk-4', requiredCount: 1, masteryLevel: 3, isActive: true, order: 3 },
@@ -222,6 +228,7 @@ for (const a of assignments) jobs.push(put('assignments', a.id, strip(a)))
 for (const s of skills) jobs.push(put('skills', s.id, strip(s)))
 for (const v of skillVersions) jobs.push(put('skillVersions', v.id, strip(v)))
 for (const r of requirements) jobs.push(put('requirements', r.id, strip(r)))
+for (const t of skillTabs) jobs.push(put('skillTabs', t.id, strip(t)))
 for (const a of assessments) jobs.push(put('assessments', a.id, strip(a)))
 await Promise.all(jobs)
 
@@ -230,7 +237,7 @@ function strip({ id: _id, ...rest }) {
 }
 
 console.log(
-  `投入完了: チーム${orgs.length} / 人財${persons.length} / 所属履歴${assignments.length} / スキル${skills.length}（版${skillVersions.length}） / 要求${requirements.length} / 評価${assessments.length} / 資格${licenses.length} / 研修${trainings.length}（研修マスタ${courses.length}）`,
+  `投入完了: チーム${orgs.length} / 人財${persons.length} / 所属履歴${assignments.length} / スキル${skills.length}（版${skillVersions.length}） / 要求${requirements.length} / 評価${assessments.length} / 資格${licenses.length} / 研修${trainings.length}（研修マスタ${courses.length}） / タブ${skillTabs.length}`,
 )
 await terminate(db)
 process.exit(0)

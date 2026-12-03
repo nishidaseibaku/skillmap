@@ -33,7 +33,6 @@ export function AssessmentDialog({
   const [level, setLevel] = useState<Level | undefined>(current?.level)
   const [assessedOn, setAssessedOn] = useState(today())
   const [assessor, setAssessor] = useState(loadAssessor)
-  const [basis, setBasis] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [touched, setTouched] = useState(false)
@@ -50,7 +49,6 @@ export function AssessmentDialog({
     level: level === undefined ? 'レベルを選んでください' : '',
     date: assessedOn ? '' : '評価日を入力してください',
     assessor: assessor.trim() ? '' : '評価者を入力してください',
-    basis: basis.trim() ? '' : '根拠を入力してください',
   }
   const invalid = Object.values(problems).some(Boolean)
 
@@ -67,7 +65,7 @@ export function AssessmentDialog({
         level,
         assessedOn,
         assessor: assessor.trim(),
-        basis: basis.trim(),
+        basis: '', // 根拠の記入はしない運用(項目は過去の記録との互換のため残す)
         skillVersion: skill.version ?? 1,
       })
       try {
@@ -142,18 +140,6 @@ export function AssessmentDialog({
             />
             {touched && problems.assessor && <p className="error-text">{problems.assessor}</p>}
           </div>
-        </div>
-
-        <div className="field">
-          <label htmlFor="basis">根拠</label>
-          <textarea
-            id="basis"
-            rows={3}
-            value={basis}
-            onChange={(e) => setBasis(e.target.value)}
-            placeholder="例: 10/15 の作業観察で、手順通り単独で完了できた"
-          />
-          {touched && problems.basis && <p className="error-text">{problems.basis}</p>}
         </div>
 
         {history.length > 0 && (

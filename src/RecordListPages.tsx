@@ -1,6 +1,8 @@
 import { Fragment, useState } from 'react'
 import {
   daysUntil,
+  orgLabel,
+  orgsByDepartment,
   expiryState,
   licenseRows,
   licensesByName,
@@ -30,16 +32,20 @@ function OrgFilterSelect({
   value: OrgFilter
   onChange: (v: OrgFilter) => void
 }) {
-  const orgs = data.orgs.filter((o) => o.isActive).sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+  // 部門ごとにまとめて選べるようにする(同じ名前のチームが部門ごとにあるため)
   return (
     <label className="filter">
       <span>所属</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="all">すべて</option>
-        {orgs.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
+        {orgsByDepartment(data).map((g) => (
+          <optgroup key={g.department?.id ?? 'none'} label={g.department?.name ?? '部門なし'}>
+            {g.orgs.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </optgroup>
         ))}
         <option value="none">未所属</option>
       </select>
@@ -109,6 +115,7 @@ export function LicensesPage({
 
       {view === 'person' ? (
         <ByPerson
+          data={data}
           groups={licensesByPerson(data, filter, todayIso)
             .map((g) => ({
               ...g,
@@ -129,6 +136,7 @@ export function LicensesPage({
         />
       ) : (
         <ByLicense
+          data={data}
           items={licensesByName(data, filter, todayIso)
             .map((item) =>
               !q || item.name.includes(q) ? item : { ...item, holders: item.holders.filter((h) => personHit(h.person)) },
@@ -144,11 +152,13 @@ export function LicensesPage({
 
 /** 案A: 社員ごとに保有資格をタグで並べる。所属ごとにまとめる */
 function ByPerson({
+  data,
   groups,
   todayIso,
   onAdd,
   onEdit,
 }: {
+  data: Dataset
   /** rows は検索で資格を絞ったもの。total は絞る前の保有数 */
   groups: { org?: Org; rows: (PersonLicensesRow & { total: number })[] }[]
   todayIso: string
@@ -177,7 +187,7 @@ function ByPerson({
               )}
               <tr className="group-head">
                 <th scope="colgroup" colSpan={2}>
-                  {g.org?.name ?? '未所属'}　<small>{g.rows.length}名</small>
+                  {orgLabel(data, g.org)}　<small>{g.rows.length}名</small>
                 </th>
               </tr>
               {g.rows.map(({ person, licenses, total }) => (
@@ -226,10 +236,12 @@ function ByPerson({
 
 /** 案B: 資格ごとに保有者を並べる */
 function ByLicense({
+  data,
   items,
   todayIso,
   onEdit,
 }: {
+  data: Dataset
   items: LicenseHolders[]
   todayIso: string
   onEdit: (personId: string, licenseId: string) => void
@@ -251,7 +263,7 @@ function ByLicense({
                   aria-label={`${person.name}の${item.name}を修正`}
                   onClick={() => onEdit(person.id, record.id)}
                 >
-                  <LicenseChip label={person.name} license={record} todayIso={todayIso} org={org?.name} />
+                  <LicenseChip label={person.name} license={record} todayIso={todayIso} org={org ? orgLabel(data, org) : undefined} />
                 </button>
               </li>
             ))}
@@ -382,7 +394,7 @@ export function TrainingsPage({
                   <tr className="group-head">
                     <th scope="colgroup" colSpan={colCount}>
                       <span className="sticky-label">
-                        {g.org?.name ?? '未所属'}　<small>{g.rows.length}名</small>
+                        {orgLabel(data, g.org)}　<small>{g.rows.length}名</small>
                       </span>
                     </th>
                   </tr>

@@ -1,12 +1,14 @@
 import type {
   Assessment,
   Assignment,
+  Department,
   Level,
   Org,
   Person,
   PersonLicense,
   Requirement,
   Skill,
+  SkillTab,
   SkillVersion,
   Training,
   TrainingCourse,
@@ -15,6 +17,7 @@ import type {
 
 export interface Dataset {
   persons: Person[]
+  departments: Department[]
   orgs: Org[]
   assignments: Assignment[]
   skills: Skill[]
@@ -24,6 +27,7 @@ export interface Dataset {
   personLicenses: PersonLicense[]
   trainings: Training[]
   trainingCourses: TrainingCourse[]
+  skillTabs: SkillTab[]
 }
 
 /** 同一人物×スキルの最新の評価 */
@@ -51,6 +55,12 @@ export function currentAssignment(assignments: Assignment[], personId: string): 
 }
 
 /** 現在そのチームに所属している在籍者(所属履歴が開いているもの) */
+/** 社員番号が同じか。前後の空白と、数字の先頭の0の違い(0001 と 00001)は無視する */
+export function sameEmpNo(a: string, b: string): boolean {
+  const norm = (s: string) => s.trim().replace(/^0+(?=\d)/, '')
+  return norm(a) === norm(b)
+}
+
 export function activeMembers(
   persons: Person[],
   assignments: Assignment[],
@@ -223,6 +233,40 @@ export function teamStats(rows: TeamSkillRow[]): TeamStat[] {
   ]
 }
 
+// ---- チーム画面のタブ(スキルの分類) ----
+
+/** すべてのスキルを表示する固定タブのキー(増減・名称変更の対象外) */
+export const ALL_TAB = 'all'
+
+/** チームの有効なタブ。並び順 → 作成順 */
+export function teamTabs(data: Dataset, orgId: string): SkillTab[] {
+  return data.skillTabs
+    .filter((t) => t.orgId === orgId && t.isActive)
+    .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt)
+}
+
+/**
+ * タブに表示するスキルの行。ALL_TAB は全件。
+ * それ以外はそのタブに入れたスキルだけ(未分類や、削除済みタブに入っていたものは all にだけ出る)。
+ */
+export function rowsInTab(rows: TeamSkillRow[], tabKey: string): TeamSkillRow[] {
+  return tabKey === ALL_TAB ? rows : rows.filter((r) => r.requirement.tabId === tabKey)
+}
+
+export interface TabGroup {
+  /** 未分類(タブに入っていない・削除済みタブに入っていた)のまとまりは undefined */
+  tab?: SkillTab
+  rows: TeamSkillRow[]
+}
+
+/** all タブ用: タブの並び順にまとめ、未分類は最後。各まとまりの中は元の並び順。行が無いまとまりは出さない */
+export function groupRowsByTab(rows: TeamSkillRow[], tabs: SkillTab[]): TabGroup[] {
+  const groups: TabGroup[] = tabs.map((tab) => ({ tab, rows: rows.filter((r) => r.requirement.tabId === tab.id) }))
+  const known = new Set(tabs.map((t) => t.id))
+  groups.push({ rows: rows.filter((r) => !r.requirement.tabId || !known.has(r.requirement.tabId)) })
+  return groups.filter((g) => g.rows.length > 0)
+}
+
 // ---- 研修・資格の一覧(全員分) ----
 
 /** 一覧の絞り込み。'all' は全員、'none' は未所属、それ以外はチームID(現所属) */
@@ -349,9 +393,87 @@ export function trainingMatrix(data: Dataset, filter: OrgFilter): TrainingMatrix
 }
 
 /** 所属の並び順。名称順で、未所属(undefined)は最後 */
-function compareOrg(a: Org | undefined, b: Org | undefined): number {
+/** チームの並び順: 部門の順(部門未設定は最後) → 部門内の順 → 名称。未所属(undefined)は最後 */
+function compareOrg(data: Dataset, a: Org | undefined, b: Org | undefined): number {
   if (!a || !b) return a ? -1 : b ? 1 : 0
-  return a.name.localeCompare(b.name, 'ja') || a.id.localeCompare(b.id)
+  const deptOrder = (o: Org) =>
+    data.departments.find((d) => d.id === o.departmentId && d.isActive)?.order ?? Infinity
+  return (
+    deptOrder(a) - deptOrder(b) ||
+    (a.order ?? Infinity) - (b.order ?? Infinity) ||
+    a.name.localeCompare(b.name, 'ja') ||
+    a.id.localeCompare(b.id)
+  )
+}
+
+/** 有効なチームを表示順に並べたもの */
+export function sortedOrgs(data: Dataset): Org[] {
+  return data.orgs.filter((o) => o.isActive).sort((a, b) => compareOrg(data, a, b))
+}
+
+/** チームの部門(部門未設定・削除済みの部門なら undefined) */
+export function departmentOf(data: Dataset, org: Org | undefined): Department | undefined {
+  if (!org?.departmentId) return undefined
+  return data.departments.find((d) => d.id === org.departmentId && d.isActive)
+}
+
+/** 部門名つきのチーム名(例: 醸造部門 / 製造チーム)。同じ名前のチームが部門ごとにあるため、一覧ではこれを使う */
+export function orgLabel(data: Dataset, org: Org | undefined): string {
+  if (!org) return '未所属'
+  const dept = departmentOf(data, org)
+  return dept ? `${dept.name} / ${org.name}` : org.name
+}
+
+export interface DepartmentGroup {
+  /** 部門未設定のチームのまとまりは undefined */
+  department?: Department
+  orgs: Org[]
+}
+
+/** 左メニュー用: 部門ごとにチームをまとめる(部門の順、部門未設定のチームは最後) */
+export function orgsByDepartment(data: Dataset): DepartmentGroup[] {
+  const depts = data.departments.filter((d) => d.isActive).sort((a, b) => a.order - b.order)
+  const orgs = sortedOrgs(data)
+  const groups: DepartmentGroup[] = depts.map((d) => ({
+    department: d,
+    orgs: orgs.filter((o) => o.departmentId === d.id),
+  }))
+  const known = new Set(depts.map((d) => d.id))
+  const rest = orgs.filter((o) => !o.departmentId || !known.has(o.departmentId))
+  if (rest.length) groups.push({ orgs: rest })
+  return groups
+}
+
+export interface StructurePlan {
+  /** 部門名と、その部門に入れるチーム名(書いた順) */
+  departments: { name: string; teams: string[] }[]
+  /** 読めなかった行の説明 */
+  errors: string[]
+}
+
+/**
+ * まとめて登録の入力を読む。字下げしていない行が部門、字下げした行(空白・全角空白・タブ)がその部門のチーム。
+ * 空行は無視し、同じ部門内の同名チームは1つにまとめる。
+ */
+export function parseStructure(text: string): StructurePlan {
+  const departments: StructurePlan['departments'] = []
+  const errors: string[] = []
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return
+    const indented = /^[\s\u3000]/.test(line)
+    const name = line.trim().replace(/[\s\u3000]+/g, ' ')
+    if (!indented) {
+      if (!departments.some((d) => d.name === name)) departments.push({ name, teams: [] })
+      return
+    }
+    const dept = departments.at(-1)
+    if (!dept) {
+      errors.push(`${i + 1}行目「${name}」: 部門の行（字下げなし）より前にチームがあります`)
+      return
+    }
+    if (!dept.teams.includes(name)) dept.teams.push(name)
+  })
+  return { departments, errors }
 }
 
 /** 有効期限までの日数(今日が期限日なら0、過ぎていれば負) */
@@ -447,5 +569,5 @@ function personGroups(data: Dataset, filter: OrgFilter): { org?: Org; persons: P
         (a, b) => a.empNo.localeCompare(b.empNo, 'ja', { numeric: true }) || a.id.localeCompare(b.id),
       ),
     }))
-    .sort((a, b) => compareOrg(a.org, b.org))
+    .sort((a, b) => compareOrg(data, a.org, b.org))
 }

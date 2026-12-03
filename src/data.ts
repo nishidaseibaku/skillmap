@@ -16,6 +16,7 @@ import type { Assessment, Certificate, Level, Skill } from './types'
 
 const NAMES = [
   'persons',
+  'departments',
   'orgs',
   'assignments',
   'skills',
@@ -25,10 +26,12 @@ const NAMES = [
   'personLicenses',
   'trainings',
   'trainingCourses',
+  'skillTabs',
 ] as const
 
 const empty = (): Dataset => ({
   persons: [],
+  departments: [],
   orgs: [],
   assignments: [],
   skills: [],
@@ -38,6 +41,7 @@ const empty = (): Dataset => ({
   personLicenses: [],
   trainings: [],
   trainingCourses: [],
+  skillTabs: [],
 })
 
 export type LoadState =
@@ -133,6 +137,7 @@ export async function createSkillForTeam(args: {
   orgId: string
   requiredCount: number
   order: number
+  tabId: string | null
 }): Promise<void> {
   const batch = writeBatch(db)
   const skillRef = doc(collection(db, 'skills'))
@@ -150,34 +155,9 @@ export async function createSkillForTeam(args: {
     masteryLevel: MASTERY_LEVEL,
     isActive: true,
     order: args.order,
+    tabId: args.tabId,
   })
   await batch.commit()
-}
-
-/** 既存のスキルをこのチームの要求スキルにする(外したものを戻す場合は既存の要求を再有効化) */
-export async function linkSkillToTeam(args: {
-  skillId: string
-  orgId: string
-  requiredCount: number
-  order: number
-  existingRequirementId?: string
-}): Promise<void> {
-  if (args.existingRequirementId) {
-    await updateDoc(doc(db, 'requirements', args.existingRequirementId), {
-      isActive: true,
-      requiredCount: args.requiredCount,
-      order: args.order,
-    })
-  } else {
-    await addDoc(collection(db, 'requirements'), {
-      orgId: args.orgId,
-      skillId: args.skillId,
-      requiredCount: args.requiredCount,
-      masteryLevel: MASTERY_LEVEL,
-      isActive: true,
-      order: args.order,
-    })
-  }
 }
 
 /**
@@ -189,6 +169,7 @@ export async function updateSkillAndRequirement(args: {
   skill: SkillInput
   requirementId: string
   requiredCount: number
+  tabId: string | null
 }): Promise<number | undefined> {
   const { current, skill } = args
   const changed =
@@ -207,9 +188,55 @@ export async function updateSkillAndRequirement(args: {
     })
     batch.update(doc(db, 'skills', current.id), { ...skill, version })
   }
-  batch.update(doc(db, 'requirements', args.requirementId), { requiredCount: args.requiredCount })
+  batch.update(doc(db, 'requirements', args.requirementId), {
+    requiredCount: args.requiredCount,
+    tabId: args.tabId,
+  })
   await batch.commit()
   return version
+}
+
+/** コアスキルの指定だけを切り替える。内容の変更なので、ほかの変更と同じく新しい版を追記する。戻り値は新しい版番号 */
+export async function setSkillCore(current: Skill, important: boolean): Promise<number> {
+  const version = current.version + 1
+  const batch = writeBatch(db)
+  batch.set(doc(collection(db, 'skillVersions')), {
+    skillId: current.id,
+    version,
+    name: current.name,
+    criteria: current.criteria,
+    important,
+    createdAt: Date.now(),
+  })
+  batch.update(doc(db, 'skills', current.id), { important, version })
+  await batch.commit()
+  return version
+}
+
+// ---- チーム画面のタブ(スキルの分類) ----
+// 削除は物理削除せず無効化し、そのタブに入っていたスキルは「未分類」(all タブにだけ表示)に戻す。
+
+export async function addSkillTab(orgId: string, name: string, order: number): Promise<void> {
+  await addDoc(collection(db, 'skillTabs'), { orgId, name, order, isActive: true, createdAt: Date.now() })
+}
+
+export async function renameSkillTab(id: string, name: string): Promise<void> {
+  await updateDoc(doc(db, 'skillTabs', id), { name })
+}
+
+/** タブの並び順を保存する(渡した順に 1,2,3…) */
+export async function reorderSkillTabs(orderedTabIds: string[]): Promise<void> {
+  const batch = writeBatch(db)
+  orderedTabIds.forEach((id, i) => batch.update(doc(db, 'skillTabs', id), { order: i + 1 }))
+  await batch.commit()
+}
+
+/** タブを削除し、入っていたスキル(requirementIds)を未分類に戻す。まとめて原子的に行う */
+export async function removeSkillTab(id: string, requirementIds: string[]): Promise<void> {
+  const batch = writeBatch(db)
+  batch.update(doc(db, 'skillTabs', id), { isActive: false })
+  for (const r of requirementIds) batch.update(doc(db, 'requirements', r), { tabId: null })
+  await batch.commit()
 }
 
 /** このチームの要求スキルから外す */
@@ -344,4 +371,102 @@ export async function removeTrainingCourse(id: string): Promise<void> {
 
 export async function cancelRecord(kind: 'personLicenses' | 'trainings', id: string): Promise<void> {
   await updateDoc(doc(db, kind, id), { isActive: false })
+}
+
+// ---- 人財・チームの追加 ----
+
+/** 新しい人財を登録し、同時にチームへ配属する(所属履歴を開始)。2書込みを原子的に行う */
+export async function addPersonToTeam(args: {
+  empNo: string
+  name: string
+  employmentType: string
+  orgId: string
+  startDate: string
+}): Promise<void> {
+  const batch = writeBatch(db)
+  const personRef = doc(collection(db, 'persons'))
+  batch.set(personRef, {
+    empNo: args.empNo,
+    name: args.name,
+    employmentType: args.employmentType,
+    isActive: true,
+  })
+  batch.set(doc(collection(db, 'assignments')), {
+    personId: personRef.id,
+    orgId: args.orgId,
+    startDate: args.startDate,
+    endDate: null,
+  })
+  await batch.commit()
+}
+
+/** チームを追加する(部門の末尾に置く)。戻り値は新しいチームのID(追加後にそのチームの画面を開くため) */
+export async function addOrg(name: string, departmentId: string | null, order: number): Promise<string> {
+  const ref = await addDoc(collection(db, 'orgs'), { name, isActive: true, departmentId, order })
+  return ref.id
+}
+
+/**
+ * 部門とチームをまとめて登録する(1回の書込みで原子的に)。
+ * - 同名の部門があればそれを使い、無ければ作る
+ * - 部門内に同名のチームがあれば飛ばす
+ * - 部門未設定の同名チームがあれば、新しく作らずにその部門へ入れる(サンプルや既存のチームを活かす)
+ * 戻り値は作った部門・チーム数と、部門へ移した既存チーム数、飛ばした数。
+ */
+export async function registerStructure(
+  data: Dataset,
+  plan: { name: string; teams: string[] }[],
+): Promise<{ newDepartments: number; newTeams: number; movedTeams: number; skipped: number }> {
+  const batch = writeBatch(db)
+  const result = { newDepartments: 0, newTeams: 0, movedTeams: 0, skipped: 0 }
+  const activeDepts = data.departments.filter((d) => d.isActive)
+  let deptOrder = Math.max(0, ...activeDepts.map((d) => d.order))
+  const unassigned = data.orgs.filter((o) => o.isActive && !o.departmentId)
+  const usedUnassigned = new Set<string>()
+
+  for (const p of plan) {
+    let deptId = activeDepts.find((d) => d.name === p.name)?.id
+    if (!deptId) {
+      const ref = doc(collection(db, 'departments'))
+      batch.set(ref, { name: p.name, order: ++deptOrder, isActive: true })
+      deptId = ref.id
+      result.newDepartments++
+    }
+    const inDept = data.orgs.filter((o) => o.isActive && o.departmentId === deptId)
+    let teamOrder = Math.max(0, ...inDept.map((o) => o.order ?? 0))
+    for (const team of p.teams) {
+      if (inDept.some((o) => o.name === team)) {
+        result.skipped++
+        continue
+      }
+      teamOrder++
+      const existing = unassigned.find((o) => o.name === team && !usedUnassigned.has(o.id))
+      if (existing) {
+        usedUnassigned.add(existing.id)
+        batch.update(doc(db, 'orgs', existing.id), { departmentId: deptId, order: teamOrder })
+        result.movedTeams++
+      } else {
+        batch.set(doc(collection(db, 'orgs')), { name: team, isActive: true, departmentId: deptId, order: teamOrder })
+        result.newTeams++
+      }
+    }
+  }
+  await batch.commit()
+  return result
+}
+
+/** 氏名・社員番号・雇用区分を更新する */
+export async function updatePerson(
+  id: string,
+  input: { empNo: string; name: string; employmentType: string },
+): Promise<void> {
+  await updateDoc(doc(db, 'persons', id), input)
+}
+
+/** 人を削除する(物理削除せず isActive=false)。現所属があればその日付で終える。まとめて原子的に行う */
+export async function removePerson(id: string, currentAssignmentId: string | undefined, date: string): Promise<void> {
+  const batch = writeBatch(db)
+  batch.update(doc(db, 'persons', id), { isActive: false })
+  if (currentAssignmentId) batch.update(doc(db, 'assignments', currentAssignmentId), { endDate: date })
+  await batch.commit()
 }

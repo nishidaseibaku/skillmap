@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { currentAssignment, type Dataset } from './calc'
+import { currentAssignment, orgLabel, sortedOrgs, type Dataset } from './calc'
 import { transferPerson } from './data'
 import { Dialog, today } from './ui'
 
@@ -17,7 +17,7 @@ export function TransferDialog({
   const person = data.persons.find((p) => p.id === personId)!
   const cur = currentAssignment(data.assignments, personId)
   const curOrg = data.orgs.find((o) => o.id === cur?.orgId)
-  const candidates = data.orgs.filter((o) => o.isActive && o.id !== cur?.orgId)
+  const candidates = sortedOrgs(data).filter((o) => o.id !== cur?.orgId)
 
   const [toOrgId, setToOrgId] = useState('')
   const [date, setDate] = useState(today())
@@ -34,7 +34,7 @@ export function TransferDialog({
     try {
       await transferPerson({ personId, currentAssignmentId: cur?.id, toOrgId, date })
       const to = data.orgs.find((o) => o.id === toOrgId)
-      onSaved(`${person.name} さんを「${to?.name}」へ異動しました。これまでのスキルは保持されます`)
+      onSaved(`${person.name} さんを「${orgLabel(data, to)}」へ異動しました。これまでのスキルは保持されます`)
       onClose()
     } catch (err) {
       setError(`異動を保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
@@ -46,7 +46,7 @@ export function TransferDialog({
     <Dialog title="異動" onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <p className="dialog-sub">
-          <b>{person.name}</b> さん ／ 現所属: <b>{curOrg?.name ?? '未所属'}</b>
+          <b>{person.name}</b> さん ／ 現所属: <b>{orgLabel(data, curOrg)}</b>
         </p>
         <div className="field">
           <label htmlFor="toOrg">異動先チーム</label>
@@ -54,7 +54,7 @@ export function TransferDialog({
             <option value="">選択してください</option>
             {candidates.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.name}
+                {orgLabel(data, o)}
               </option>
             ))}
           </select>

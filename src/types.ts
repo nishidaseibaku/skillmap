@@ -11,10 +11,23 @@ export interface Person {
   isActive: boolean
 }
 
+/** 部門(例: 醸造部門)。チームをまとめる上位の階層 */
+export interface Department {
+  id: string
+  name: string
+  /** 表示順(小さいほど上) */
+  order: number
+  isActive: boolean
+}
+
+/** チーム。部門に属する(部門未設定の古いデータは departmentId なし) */
 export interface Org {
   id: string
   name: string
   isActive: boolean
+  departmentId?: string | null
+  /** 部門内の表示順(小さいほど上)。未設定は末尾に名称順 */
+  order?: number
 }
 
 /** 所属履歴。endDate が null のものが現所属(現在地)。 */
@@ -58,6 +71,19 @@ export interface Requirement {
   isActive: boolean
   /** チーム内の表示順(小さいほど上)。未設定の古いデータは末尾に名称順で並べる */
   order?: number
+  /** 所属するタブ(SkillTab の ID)。未設定・null は「未分類」で、「all」タブにだけ表示する */
+  tabId?: string | null
+}
+
+/** チーム画面のタブ(スキルの分類。例: 製造・包装)。チームごとに増減・名称変更できる。削除は isActive=false */
+export interface SkillTab {
+  id: string
+  orgId: string
+  name: string
+  /** タブの並び順(小さいほど左) */
+  order: number
+  isActive: boolean
+  createdAt: number
 }
 
 /** スキル評価。追記専用(上書きせず履歴として積む) */

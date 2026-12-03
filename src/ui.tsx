@@ -61,8 +61,15 @@ export function LevelBadge({
   )
 }
 
-export function Unrated() {
-  return <span className="unrated">未評価</span>
+/** 未評価の表示。dash はマトリクス用の「ー」表示(読み上げは「未評価」) */
+export function Unrated({ dash = false }: { dash?: boolean }) {
+  if (!dash) return <span className="unrated">未評価</span>
+  return (
+    <span className="unrated" title="未評価">
+      <span aria-hidden="true">ー</span>
+      <span className="sr-only">未評価</span>
+    </span>
+  )
 }
 
 const STATUS_LABEL: Record<SkillStatus, string> = {

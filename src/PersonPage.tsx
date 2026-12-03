@@ -3,6 +3,7 @@ import {
   currentAssignment,
   expiryState,
   isStaleCriteria,
+  orgLabel,
   personView,
   trainingStatus,
   type Dataset,
@@ -19,6 +20,7 @@ export function PersonPage({
   personId,
   onEvaluate,
   onTransfer,
+  onEditPerson,
   onAddRecord,
   onEditTraining,
   onEditLicense,
@@ -28,6 +30,7 @@ export function PersonPage({
   personId: string
   onEvaluate: (personId: string, skillId: string) => void
   onTransfer: (personId: string) => void
+  onEditPerson: (personId: string) => void
   onAddRecord: (kind: 'license' | 'training') => void
   onEditTraining: (trainingId: string) => void
   onEditLicense: (licenseId: string) => void
@@ -37,15 +40,21 @@ export function PersonPage({
   const [cancelling, setCancelling] = useState<string>()
   const person = data.persons.find((p) => p.id === personId)
   if (!person) return <p className="empty">人財が見つかりません。</p>
+  if (!person.isActive) return <p className="empty">{person.name} さんは削除されています。</p>
 
   const view = personView(data, personId)
   const cur = currentAssignment(data.assignments, personId)
   const skillName = (id: string) => data.skills.find((s) => s.id === id)
-  const orgName = (id: string) => data.orgs.find((o) => o.id === id)?.name ?? id
+  const orgName = (id: string) => {
+    const o = data.orgs.find((x) => x.id === id)
+    return o ? orgLabel(data, o) : id
+  }
 
   const history = data.assessments
     .filter((a) => a.personId === personId)
     .sort((a, b) => b.assessedOn.localeCompare(a.assessedOn) || b.createdAt - a.createdAt)
+  // 根拠は記入しない運用になったので、過去に記入されたものがある場合だけ列を出す
+  const showBasis = history.some((h) => h.basis)
   const assignments = data.assignments
     .filter((a) => a.personId === personId)
     .sort((a, b) => b.startDate.localeCompare(a.startDate))
@@ -86,13 +95,19 @@ export function PersonPage({
         <div>
           <h1>{person.name}</h1>
           <p className="muted">
-            現所属:{' '}
-            {view.currentOrg && cur ? <a href={teamHref(view.currentOrg.id)}>{view.currentOrg.name}</a> : '未所属'}
+            社員番号 {person.empNo}
+            {person.employmentType && ` ／ ${person.employmentType}`} ／ 現所属:{' '}
+            {view.currentOrg && cur ? <a href={teamHref(view.currentOrg.id)}>{orgLabel(data, view.currentOrg)}</a> : '未所属'}
           </p>
         </div>
-        <button type="button" className="btn" onClick={() => onTransfer(personId)}>
-          異動する
-        </button>
+        <div className="head-actions">
+          <button type="button" className="btn" onClick={() => onEditPerson(personId)}>
+            氏名を編集・削除
+          </button>
+          <button type="button" className="btn" onClick={() => onTransfer(personId)}>
+            異動する
+          </button>
+        </div>
       </header>
 
       <section aria-labelledby="req-title">
@@ -260,7 +275,7 @@ export function PersonPage({
                   <th scope="col">スキル</th>
                   <th scope="col">レベル</th>
                   <th scope="col">評価者</th>
-                  <th scope="col">根拠</th>
+                  {showBasis && <th scope="col">根拠</th>}
                 </tr>
               </thead>
               <tbody>
@@ -276,7 +291,7 @@ export function PersonPage({
                       <LevelBadge level={h.level} />
                     </td>
                     <td>{h.assessor}</td>
-                    <td className="basis-cell">{h.basis || <span className="muted">—</span>}</td>
+                    {showBasis && <td className="basis-cell">{h.basis || <span className="muted">—</span>}</td>}
                   </tr>
                 ))}
               </tbody>

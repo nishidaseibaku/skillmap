@@ -395,3 +395,90 @@ tr.inactive td { color: var(--muted); }
 .license-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin: 0; }
 .license-card h2 { font-size: 15px; margin: 0 0 8px; }
 .license-card h2 small { font-weight: 400; margin-left: 6px; }
+
+/* チーム画面: タブ(スキルの分類)。all は固定で右端 */
+.team-tabs { display: flex; align-items: flex-end; justify-content: flex-start; gap: 8px; border-bottom: 2px solid var(--border); margin-bottom: 0; flex-wrap: wrap; }
+.team-tabs [role='tablist'] { display: flex; flex-wrap: wrap; gap: 4px; }
+.team-tab {
+  font: inherit; cursor: pointer; padding: 8px 18px; min-height: 40px; margin-bottom: -2px;
+  border: 1px solid var(--border); border-bottom: 2px solid var(--border); border-radius: 8px 8px 0 0;
+  background: var(--bg); color: var(--text);
+}
+.team-tab:hover { background: var(--accent-soft); }
+.team-tab[aria-selected='true'] { background: var(--surface); border-bottom-color: var(--surface); font-weight: 700; color: var(--accent); }
+.team-tabs .tab-edit { margin-bottom: 6px; margin-left: 4px; }
+.team-tabpanel { background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 12px 12px; padding: 12px; }
+.team-tabpanel .table-wrap { margin: 0; }
+
+/* 社員 / パート の切り替え */
+.staff-kind { border: 0; padding: 0; margin: 0 0 10px; display: flex; gap: 18px; }
+.staff-kind label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; }
+.staff-kind input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
+/* コアスキルのチェック */
+.core-check { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--accent); vertical-align: middle; }
+.core-check:disabled { cursor: progress; }
+
+/* タブ管理ダイアログ */
+.tab-list li { gap: 8px; flex-wrap: wrap; }
+.tab-name-edit { display: inline-flex; align-items: center; gap: 8px; }
+.tab-name-edit input { width: 180px; }
+.tab-actions { display: inline-flex; gap: 6px; }
+
+/* 適正人数・習得人数の列。不足していれば警告色 */
+.matrix .num-col { text-align: center; white-space: nowrap; width: 72px; }
+.matrix td.num-short { color: var(--alert); font-weight: 700; }
+.matrix td.num-short small { display: block; font-size: 11px; font-weight: 400; }
+
+/* 力量マトリクスの列ごとの罫線(行の罫線と同じ色) */
+.matrix th, .matrix td { border-right: 1px solid var(--border); }
+.matrix tr > :last-child { border-right: 0; }
+.matrix .sticky-col { box-shadow: none; }
+
+/* 習得人数が適正人数を下回っている行は薄い赤 */
+.matrix tbody tr.row-short > *, .matrix tbody tr.row-short > .sticky-col { background: var(--alert-soft); }
+
+/* チーム画面の見出し右のボタン群 */
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* 左メニューの「＋ チームを追加」 */
+.sidebar .nav-add {
+  font: inherit; font-size: 13px; color: var(--accent); background: none; border: 0; cursor: pointer;
+  padding: 6px 10px; border-radius: 6px; width: 100%; text-align: left; min-height: 32px;
+}
+.sidebar .nav-add:hover { background: var(--accent-soft); }
+
+/* ダイアログ下部のボタンは折り返さない(確認文のほうを折り返す) */
+.dialog-actions .btn { white-space: nowrap; flex-shrink: 0; }
+
+/* 左メニュー: 部門 → チーム の階層 */
+.sidebar .nav-dept > ul { list-style: none; margin: 0 0 4px 10px; padding-left: 8px; border-left: 1px solid var(--border); }
+.sidebar .nav-dept-toggle {
+  font: inherit; font-size: 13px; font-weight: 700; color: var(--text); background: none; border: 0; cursor: pointer;
+  width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; min-height: 32px;
+}
+.sidebar .nav-dept-toggle:hover { background: var(--accent-soft); }
+.sidebar .nav-dept-toggle span { display: inline-block; width: 1em; color: var(--muted); }
+
+/* 部門・チームのまとめて登録 */
+.structure-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.structure-grid textarea { width: 100%; font-family: inherit; line-height: 1.6; }
+.structure-preview { margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); max-height: 420px; overflow: auto; list-style: none; }
+.structure-preview > li + li { margin-top: 6px; }
+.structure-preview ul { margin: 2px 0 0; padding-left: 18px; font-size: 13px; }
+.field-label { display: block; font-weight: 700; margin-bottom: 6px; }
+@media (max-width: 640px) { .structure-grid { grid-template-columns: 1fr; } }
+.dept-name { margin: 0 0 2px; font-size: 13px; }
+
+/* 狭い画面: メニューは横並びだが、部門の中のチームは縦に並べて折り返す */
+@media (max-width: 760px) {
+  .sidebar .nav-sub { flex-wrap: wrap; overflow-x: visible; }
+  .sidebar .nav-dept { flex: 1 1 100%; }
+  .sidebar .nav-dept > ul { display: flex; flex-wrap: wrap; overflow-x: visible; border-left: 0; margin-left: 18px; padding-left: 0; }
+  .sidebar .nav-dept > ul a, .sidebar .nav-add { white-space: nowrap; }
+  .sidebar .nav-add { width: auto; }
+}
+
+/* all タブ: タブごとのまとまりの見出し行 */
+.matrix tr.tab-group-head th { background: var(--accent-soft); color: var(--text); font-weight: 700; font-size: 13px; padding: 6px 10px; text-align: left; }
+.matrix tr.tab-group-head th span { position: sticky; left: 10px; }

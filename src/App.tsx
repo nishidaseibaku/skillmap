@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { type Dataset } from './calc'
+import { orgsByDepartment, sortedOrgs, type Dataset } from './calc'
 import { useDataset } from './data'
 import { licensesHref, trainingsHref, useRoute, teamHref } from './router'
 import { LicensesPage, TrainingsPage } from './RecordListPages'
@@ -8,6 +8,10 @@ import { PersonPage } from './PersonPage'
 import { TeamPage } from './TeamPage'
 import { PersonRecordDialog } from './PersonRecordDialog'
 import { TeamSkillDialog } from './TeamSkillDialog'
+import { TeamTabsDialog } from './TeamTabsDialog'
+import { PersonDialog } from './PersonDialog'
+import { AddOrgDialog } from './AddOrgDialog'
+import { StructureDialog } from './StructureDialog'
 import { TransferDialog } from './TransferDialog'
 import { TrainingDialog } from './TrainingDialog'
 import { TrainingCoursesDialog } from './TrainingCoursesDialog'
@@ -21,7 +25,12 @@ type DialogState =
   /** 研修受講。trainingId があればその記録の期間を修正、無ければ新規登録(courseId で研修を選んだ状態にできる) */
   | { kind: 'training'; personId: string; courseId?: string; trainingId?: string }
   | { kind: 'trainingCourses' }
-  | { kind: 'teamSkill'; orgId: string; requirementId?: string }
+  | { kind: 'teamSkill'; orgId: string; requirementId?: string; tabId?: string | null }
+  | { kind: 'teamTabs'; orgId: string }
+  /** 氏名の追加(orgId)・編集と削除(personId) */
+  | { kind: 'person'; orgId?: string; personId?: string }
+  | { kind: 'addOrg'; departmentId?: string }
+  | { kind: 'structure' }
   | undefined
 
 export default function App() {
@@ -30,6 +39,8 @@ export default function App() {
   const route = useRoute()
   const [dialog, setDialog] = useState<DialogState>()
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
+  // 左メニューで閉じた部門(キーは部門ID、部門なしは 'none')。表示中のチームがある部門は常に開く
+  const [closedDepts, setClosedDepts] = useState<Set<string>>(new Set())
 
   const toast = useCallback((text: string) => {
     const id = Date.now() + Math.random()
@@ -59,7 +70,7 @@ export default function App() {
   }
 
   const data = state.data
-  const orgs = data.orgs.filter((o) => o.isActive).sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+  const orgs = sortedOrgs(data)
 
   if (data.persons.length === 0) {
     return (
@@ -98,14 +109,57 @@ export default function App() {
             >
               スキルマップ
             </a>
-            <ul className="nav-sub" aria-label="チーム">
-              {orgs.map((o) => (
-                <li key={o.id}>
-                  <a href={teamHref(o.id)} aria-current={o.id === activeTeamId ? 'page' : undefined}>
-                    <span>{o.name}</span>
-                  </a>
-                </li>
-              ))}
+            <ul className="nav-sub" aria-label="部門・チーム">
+              {orgsByDepartment(data).map((g) => {
+                const key = g.department?.id ?? 'none'
+                const open = !closedDepts.has(key) || g.orgs.some((o) => o.id === activeTeamId)
+                return (
+                  <li key={key} className="nav-dept">
+                    <button
+                      type="button"
+                      className="nav-dept-toggle"
+                      aria-expanded={open}
+                      onClick={() =>
+                        setClosedDepts((s) => {
+                          const next = new Set(s)
+                          if (open) next.add(key)
+                          else next.delete(key)
+                          return next
+                        })
+                      }
+                    >
+                      <span aria-hidden="true">{open ? '▾' : '▸'}</span> {g.department?.name ?? '部門なし'}
+                    </button>
+                    {open && (
+                      <ul aria-label={`${g.department?.name ?? '部門なし'}のチーム`}>
+                        {g.orgs.map((o) => (
+                          <li key={o.id}>
+                            <a href={teamHref(o.id)} aria-current={o.id === activeTeamId ? 'page' : undefined}>
+                              <span>{o.name}</span>
+                            </a>
+                          </li>
+                        ))}
+                        {g.department && (
+                          <li>
+                            <button
+                              type="button"
+                              className="nav-add"
+                              onClick={() => setDialog({ kind: 'addOrg', departmentId: g.department?.id })}
+                            >
+                              ＋ チームを追加
+                            </button>
+                          </li>
+                        )}
+                      </ul>
+                    )}
+                  </li>
+                )
+              })}
+              <li>
+                <button type="button" className="nav-add" onClick={() => setDialog({ kind: 'structure' })}>
+                  ＋ 部門・チームをまとめて登録
+                </button>
+              </li>
             </ul>
           </li>
           <li>
@@ -150,6 +204,7 @@ export default function App() {
             personId={route.id}
             onEvaluate={(personId, skillId) => setDialog({ kind: 'assess', personId, skillId })}
             onTransfer={(personId) => setDialog({ kind: 'transfer', personId })}
+            onEditPerson={(personId) => setDialog({ kind: 'person', personId })}
             onAddRecord={(recordKind) => setDialog({ kind: recordKind, personId: route.id })}
             onEditTraining={(trainingId) => setDialog({ kind: 'training', personId: route.id, trainingId })}
             onEditLicense={(licenseId) => setDialog({ kind: 'license', personId: route.id, licenseId })}
@@ -160,8 +215,10 @@ export default function App() {
             data={data}
             orgId={teamId}
             onEvaluate={(personId, skillId) => setDialog({ kind: 'assess', personId, skillId })}
-            onAddSkill={() => setDialog({ kind: 'teamSkill', orgId: teamId })}
+            onAddSkill={(tabId) => setDialog({ kind: 'teamSkill', orgId: teamId, tabId })}
             onEditSkill={(requirementId) => setDialog({ kind: 'teamSkill', orgId: teamId, requirementId })}
+            onManageTabs={() => setDialog({ kind: 'teamTabs', orgId: teamId })}
+            onAddPerson={() => setDialog({ kind: 'person', orgId: teamId })}
             onToast={toast}
           />
         ) : (
@@ -216,9 +273,39 @@ export default function App() {
           data={data}
           orgId={dialog.orgId}
           requirementId={dialog.requirementId}
+          initialTabId={dialog.tabId}
           onClose={() => setDialog(undefined)}
           onSaved={toast}
         />
+      )}
+      {dialog?.kind === 'person' && (
+        <PersonDialog
+          data={data}
+          orgId={dialog.orgId}
+          personId={dialog.personId}
+          onClose={() => setDialog(undefined)}
+          onSaved={toast}
+          onRemoved={(orgId) => {
+            window.location.hash = orgId ? teamHref(orgId) : '#/team'
+          }}
+        />
+      )}
+      {dialog?.kind === 'addOrg' && (
+        <AddOrgDialog
+          data={data}
+          initialDepartmentId={dialog.departmentId}
+          onClose={() => setDialog(undefined)}
+          onSaved={toast}
+          onCreated={(orgId) => {
+            window.location.hash = teamHref(orgId)
+          }}
+        />
+      )}
+      {dialog?.kind === 'structure' && (
+        <StructureDialog data={data} onClose={() => setDialog(undefined)} onSaved={toast} />
+      )}
+      {dialog?.kind === 'teamTabs' && (
+        <TeamTabsDialog data={data} orgId={dialog.orgId} onClose={() => setDialog(undefined)} onSaved={toast} />
       )}
       <Toasts items={toasts} />
     </div>
