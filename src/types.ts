@@ -42,11 +42,13 @@ export interface Assignment {
 export interface Skill {
   id: string
   name: string
+  /** 作業内容(このスキルで行う作業の説明)。v0.12 より前のスキルには無い */
+  workContent?: string
   criteria: string
   /** 重要スキル。習得者が1名以下だと属人化として警告する */
   important: boolean
   isActive: boolean
-  /** 現在の版番号。内容(名称・基準・コア)を変更するたびに +1 する */
+  /** 現在の版番号。内容(名称・作業内容・基準・コア)を変更するたびに +1 する */
   version: number
 }
 
@@ -56,6 +58,7 @@ export interface SkillVersion {
   skillId: string
   version: number
   name: string
+  workContent?: string
   criteria: string
   important: boolean
   createdAt: number

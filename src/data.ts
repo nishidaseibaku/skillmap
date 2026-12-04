@@ -122,6 +122,7 @@ export async function transferPerson(args: {
 
 export interface SkillInput {
   name: string
+  workContent: string
   criteria: string
   important: boolean
 }
@@ -174,6 +175,7 @@ export async function updateSkillAndRequirement(args: {
   const { current, skill } = args
   const changed =
     current.name !== skill.name ||
+    (current.workContent ?? '') !== skill.workContent ||
     current.criteria !== skill.criteria ||
     current.important !== skill.important
   const batch = writeBatch(db)
@@ -204,6 +206,7 @@ export async function setSkillCore(current: Skill, important: boolean): Promise<
     skillId: current.id,
     version,
     name: current.name,
+    workContent: current.workContent ?? '',
     criteria: current.criteria,
     important,
     createdAt: Date.now(),

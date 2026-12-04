@@ -68,7 +68,7 @@ export function TeamPage({
   // 並び替えは同じまとまり(タブ)の中だけ。別のタブへ移すときはスキルの編集画面でタブを選ぶ
   const groupOf = new Map(groups.flatMap((g, gi) => g.rows.map((r) => [r.requirement.id, gi] as const)))
   const sameGroup = (a: string, b: string) => groupOf.get(a) === groupOf.get(b)
-  const columnCount = 6 + members.length
+  const columnCount = 7 + members.length
 
   // 並び順はチーム全体で1つ。タブで絞り込んでいても、全体の並びの中で動かして保存する
   function persist(next: string[]) {
@@ -211,6 +211,7 @@ export function TeamPage({
                     <th className="sticky-col skill-col" scope="col">
                       スキル
                     </th>
+                    <th scope="col">作業内容</th>
                     <th scope="col">基準</th>
                     <th scope="col" className="num-col">
                       適正人数
@@ -294,6 +295,7 @@ export function TeamPage({
                             </button>
                           </div>
                         </th>
+                        <td className="criteria-cell">{r.skill.workContent}</td>
                         <td className="criteria-cell">{r.skill.criteria}</td>
                         <td className="num-col">{r.requirement.requiredCount}人</td>
                         <td className={`num-col${r.shortage > 0 ? ' num-short' : ''}`}>

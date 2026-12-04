@@ -92,12 +92,12 @@ const assignments = [
 ]
 
 const skills = [
-  { id: 'sk-1', name: '浸麦槽の水位・水温管理', criteria: '手順書通りに設定し、異常時に報告できる', important: true, isActive: true, version: 2 },
-  { id: 'sk-2', name: '発芽室の温湿度管理', criteria: '温湿度の記録と調整が単独でできる', important: false, isActive: true, version: 1 },
-  { id: 'sk-3', name: 'キルンの温度プロファイル設定', criteria: '品種ごとのプロファイルを選択・調整できる', important: true, isActive: true, version: 1 },
-  { id: 'sk-4', name: '出荷検品', criteria: '検品基準に沿って判定・記録できる', important: false, isActive: true, version: 1 },
-  { id: 'sk-5', name: '水分・窒素分の分析', criteria: '分析手順を単独で実施し結果を判定できる', important: true, isActive: true, version: 1 },
-  { id: 'sk-6', name: '官能検査', criteria: '基準サンプルとの差を判定できる', important: false, isActive: true, version: 1 },
+  { id: 'sk-1', workContent: '浸麦槽の水位・水温を設定し、工程中に確認・記録する', name: '浸麦槽の水位・水温管理', criteria: '手順書通りに設定し、異常時に報告できる', important: true, isActive: true, version: 2 },
+  { id: 'sk-2', workContent: '発芽室の温度・湿度を記録し、必要に応じて調整する', name: '発芽室の温湿度管理', criteria: '温湿度の記録と調整が単独でできる', important: false, isActive: true, version: 1 },
+  { id: 'sk-3', workContent: 'キルンの温度プロファイルを品種に合わせて設定する', name: 'キルンの温度プロファイル設定', criteria: '品種ごとのプロファイルを選択・調整できる', important: true, isActive: true, version: 1 },
+  { id: 'sk-4', workContent: '出荷前の製品を検品し、結果を記録する', name: '出荷検品', criteria: '検品基準に沿って判定・記録できる', important: false, isActive: true, version: 1 },
+  { id: 'sk-5', workContent: '水分・窒素分を分析し、結果を判定する', name: '水分・窒素分の分析', criteria: '分析手順を単独で実施し結果を判定できる', important: true, isActive: true, version: 1 },
+  { id: 'sk-6', workContent: '官能検査を行い、基準サンプルと比べて判定する', name: '官能検査', criteria: '基準サンプルとの差を判定できる', important: false, isActive: true, version: 1 },
 ]
 
 // スキルの版(追記のみ)。sk-1 は基準を見直して v2 になっている(旧基準で評価済みの例)
@@ -105,8 +105,8 @@ const skillVersions = [
   ...skills
     .filter((s) => s.id !== 'sk-1')
     .map((s) => ({ ...s, skillId: s.id, version: 1, createdAt: 1_690_000_000_000, id: `${s.id}-v1` })),
-  { id: 'sk-1-v1', skillId: 'sk-1', version: 1, name: '浸麦槽の水位・水温管理', criteria: '手順書通りに設定できる', important: true, createdAt: 1_690_000_000_000 },
-  { id: 'sk-1-v2', skillId: 'sk-1', version: 2, name: '浸麦槽の水位・水温管理', criteria: '手順書通りに設定し、異常時に報告できる', important: true, createdAt: 1_790_000_000_000 },
+  { id: 'sk-1-v1', skillId: 'sk-1', version: 1, name: '浸麦槽の水位・水温管理', workContent: '浸麦槽の水位・水温を設定し、工程中に確認・記録する', criteria: '手順書通りに設定できる', important: true, createdAt: 1_690_000_000_000 },
+  { id: 'sk-1-v2', skillId: 'sk-1', version: 2, name: '浸麦槽の水位・水温管理', workContent: '浸麦槽の水位・水温を設定し、工程中に確認・記録する', criteria: '手順書通りに設定し、異常時に報告できる', important: true, createdAt: 1_790_000_000_000 },
 ]
 
 // チーム画面のタブ(スキルの分類)。品質管理チームはタブなし(all だけ)の例

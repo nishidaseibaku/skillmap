@@ -33,6 +33,7 @@ export function TeamSkillDialog({
     : []
 
   const [name, setName] = useState(skill?.name ?? '')
+  const [workContent, setWorkContent] = useState(skill?.workContent ?? '')
   const [criteria, setCriteria] = useState(skill?.criteria ?? '')
   const [important, setImportant] = useState(skill?.important ?? false)
   const [count, setCount] = useState(String(requirement?.requiredCount ?? 1))
@@ -84,7 +85,7 @@ export function TeamSkillDialog({
     e.preventDefault()
     setTouched(true)
     if (invalid || saving) return
-    const input = { name: name.trim(), criteria: criteria.trim(), important }
+    const input = { name: name.trim(), workContent: workContent.trim(), criteria: criteria.trim(), important }
     const tab = tabId || null
     if (editing) {
       return runWith(async () => {
@@ -114,6 +115,16 @@ export function TeamSkillDialog({
               {touched && problems.name && <p className="error-text">{problems.name}</p>}
             </div>
             <div className="field">
+              <label htmlFor="ts-work">作業内容</label>
+              <textarea
+                id="ts-work"
+                rows={3}
+                value={workContent}
+                onChange={(e) => setWorkContent(e.target.value)}
+                placeholder="例：浸麦槽の水位・水温を設定し、工程中に確認・記録する"
+              />
+            </div>
+            <div className="field">
               <label htmlFor="ts-criteria">基準</label>
               <textarea id="ts-criteria" rows={5} value={criteria} onChange={(e) => setCriteria(e.target.value)} />
             </div>
@@ -135,7 +146,8 @@ export function TeamSkillDialog({
                         {v.name}
                         {v.important ? '（コア）' : ''}
                       </div>
-                      {v.criteria && <div className="basis">{v.criteria}</div>}
+                      {v.workContent && <div className="basis">作業内容: {v.workContent}</div>}
+                      {v.criteria && <div className="basis">基準: {v.criteria}</div>}
                     </li>
                   ))}
                 </ul>
