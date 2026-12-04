@@ -154,6 +154,36 @@ export function skillAssessors(data: Dataset, skillId: string, personId: string)
     .sort((a, b) => a.name.localeCompare(b.name, 'ja'))
 }
 
+export interface SkillHolder {
+  person: Person
+  level: Level
+  /** 現所属(無ければ undefined) */
+  org?: Org
+}
+
+/**
+ * そのスキルの評価(1〜4)がある人。全チームが対象。
+ * 別のチームで登録した「スキル名・作業内容が同じスキル」も同じスキルとして数える(チームごとに別登録されているため)。
+ * 在籍者だけ。同じ人に複数あれば高いほう。レベルの高い順 → 氏名順
+ */
+export function skillHolders(data: Dataset, skill: Skill): SkillHolder[] {
+  const key = (s: Skill) => `${skillNameKey(s.name)}\u0000${(s.workContent ?? '').trim()}`
+  const sameIds = data.skills.filter((s) => s.id === skill.id || (s.isActive && key(s) === key(skill))).map((s) => s.id)
+  const out: SkillHolder[] = []
+  for (const person of data.persons) {
+    if (!person.isActive) continue
+    let level: Level | undefined
+    for (const id of sameIds) {
+      const l = currentAssessment(data.assessments, person.id, id)?.level
+      if (l !== undefined && (level === undefined || l > level)) level = l
+    }
+    if (level === undefined) continue
+    const orgId = currentAssignment(data.assignments, person.id)?.orgId
+    out.push({ person, level, org: data.orgs.find((o) => o.id === orgId) })
+  }
+  return out.sort((a, b) => b.level - a.level || a.person.name.localeCompare(b.person.name, 'ja'))
+}
+
 export function personView(data: Dataset, personId: string): PersonView {
   const cur = currentAssignment(data.assignments, personId)
   const currentOrg = cur ? data.orgs.find((o) => o.id === cur.orgId) : undefined

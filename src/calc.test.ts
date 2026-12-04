@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -472,6 +472,34 @@ describe('currentAssessment の取り消し', () => {
       ({ id, personId: 'p1', skillId: 's1', level, assessedOn: '2026-12-04', assessor: 'x', basis: '', createdAt })
     expect(currentAssessment([a('a1', 3, 1), a('a2', null, 2)], 'p1', 's1')).toBeUndefined()
     expect(currentAssessment([a('a1', 3, 1), a('a2', null, 2), a('a3', 3, 3)], 'p1', 's1')?.id).toBe('a3')
+  })
+})
+
+describe('skillHolders', () => {
+  it('全チームの評価がある在籍者を高い順に。同名・同作業内容の別スキルも合わせ、取り消し・退職者は除く', () => {
+    const d = base()
+    d.skills = [
+      { id: 's1', name: 'PLC', workContent: 'ラダー', criteria: '', important: true, isActive: true, version: 1 },
+      { id: 's9', name: 'PLC ', workContent: 'ラダー', criteria: '', important: false, isActive: true, version: 1 },
+      { id: 's8', name: 'PLC', workContent: '別作業', criteria: '', important: false, isActive: true, version: 1 },
+    ]
+    d.persons.push({ id: 'p4', empNo: '004', name: 'D', employmentType: '正社員', isActive: true })
+    d.assignments.push({ id: 'g4', personId: 'p4', orgId: 'o2', startDate: '2026-04-01', endDate: null })
+    const a = (id: string, personId: string, skillId: string, level: 1 | 2 | 3 | 4 | null, createdAt = 1) =>
+      ({ id, personId, skillId, level, assessedOn: '2026-12-01', assessor: 'x', basis: '', createdAt })
+    d.assessments = [
+      a('a1', 'p1', 's1', 2),
+      a('a2', 'p1', 's9', 3), // 同じスキル(別登録)の高いほう
+      a('a3', 'p2', 's1', 4),
+      a('a4', 'p2', 's1', null, 2), // 取り消し
+      a('a5', 'p3', 's1', 4), // 退職者
+      a('a6', 'p4', 's9', 1), // 別チーム
+      a('a7', 'p4', 's8', 4), // 作業内容が違うので別スキル
+    ]
+    expect(skillHolders(d, d.skills[0]).map((h) => [h.person.id, h.level, h.org?.id])).toEqual([
+      ['p1', 3, 'o1'],
+      ['p4', 1, 'o2'],
+    ])
   })
 })
 

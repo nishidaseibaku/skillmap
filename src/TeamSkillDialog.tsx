@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { teamTabs, type Dataset } from './calc'
+import { orgLabel, skillHolders, teamTabs, type Dataset } from './calc'
 import { createSkillForTeam, removeSkillFromTeam, touchOrgs, updateSkillAndRequirement } from './data'
-import { Dialog } from './ui'
+import { Dialog, LevelBadge } from './ui'
+import type { Skill } from './types'
 
 /** チームのスキル一覧から開くスキル管理ダイアログ。新しいスキルの追加(requirementId なし)・編集・外す */
 export function TeamSkillDialog({
@@ -155,6 +156,7 @@ export function TeamSkillDialog({
                 </ul>
               </details>
             )}
+            {editing && skill && <SkillHolders data={data} skill={skill} />}
         </>
 
         <div className="field" style={{ marginTop: 14 }}>
@@ -227,5 +229,30 @@ export function TeamSkillDialog({
         </div>
       </form>
     </Dialog>
+  )
+}
+
+/**
+ * このスキルの評価(1〜4)がある人を全チームから一覧にする。人手が足りないときに応援を頼める人を探すため。
+ * ふだんは閉じておき、押したときだけ開く
+ */
+function SkillHolders({ data, skill }: { data: Dataset; skill: Skill }) {
+  const holders = skillHolders(data, skill)
+  return (
+    <details className="history holders">
+      <summary>このスキルの評価がある人（全チーム・{holders.length}人）</summary>
+      {holders.length === 0 ? (
+        <p className="muted">まだ誰も評価されていません。</p>
+      ) : (
+        <ul>
+          {holders.map((h) => (
+            <li key={h.person.id}>
+              <LevelBadge level={h.level} compact /> <b>{h.person.name}</b>{' '}
+              <span className="muted">{orgLabel(data, h.org)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   )
 }
