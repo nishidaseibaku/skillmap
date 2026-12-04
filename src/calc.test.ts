@@ -443,9 +443,12 @@ describe('memberCoreRates', () => {
 })
 
 describe('skillAssessors', () => {
-  it('そのスキルの現在の評価が4の在籍者だけ。本人と退職者は除く', () => {
+  it('同じチームで、そのスキルの現在の評価が4の在籍者だけ。本人・退職者・別チームの人は除く', () => {
     const d = base()
     d.persons.push({ id: 'p4', empNo: '004', name: 'D', employmentType: '正社員', isActive: true })
+    d.persons.push({ id: 'p5', empNo: '005', name: 'E', employmentType: '正社員', isActive: true })
+    d.assignments.push({ id: 'g4', personId: 'p4', orgId: 'o1', startDate: '2026-04-01', endDate: null })
+    d.assignments.push({ id: 'g5', personId: 'p5', orgId: 'o2', startDate: '2026-04-01', endDate: null })
     const a = (id: string, personId: string, level: 1 | 2 | 3 | 4, createdAt: number) =>
       ({ id, personId, skillId: 's1', level, assessedOn: '2026-12-01', assessor: 'x', basis: '', createdAt })
     d.assessments = [
@@ -454,10 +457,12 @@ describe('skillAssessors', () => {
       a('a3', 'p2', 3, 2), // 最新は3なので対象外
       a('a4', 'p3', 4, 1), // 退職者
       a('a5', 'p4', 4, 1),
+      a('a6', 'p5', 4, 1), // 別のチーム
     ]
-    expect(skillAssessors(d, 's1').map((p) => p.id)).toEqual(['p1', 'p4'])
+    expect(skillAssessors(d, 's1', 'p2').map((p) => p.id)).toEqual(['p1', 'p4'])
     expect(skillAssessors(d, 's1', 'p1').map((p) => p.id)).toEqual(['p4'])
-    expect(skillAssessors(d, 's2')).toEqual([])
+    expect(skillAssessors(d, 's1', 'p5')).toEqual([])
+    expect(skillAssessors(d, 's2', 'p2')).toEqual([])
   })
 })
 

@@ -154,7 +154,7 @@ export function AssessmentDialog({
               />
             ) : (
               <select id="assessor" value={assessor} onChange={(e) => setAssessor(e.target.value)}>
-                <option value="">評価者を選択…（レベル4の人）</option>
+                <option value="">評価者を選択…（同じチームのレベル4の人）</option>
                 {assessors.map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}
@@ -167,10 +167,10 @@ export function AssessmentDialog({
               レベル4の評価者がいない（自由記入）
             </label>
             {!noAssessor && (
-              <small className="muted">このスキルがレベル4（指導可）の人だけ選べます</small>
+              <small className="muted">同じチームで、このスキルがレベル4（指導可）の人だけ選べます</small>
             )}
             {noAssessor && assessors.length === 0 && (
-              <small className="muted">このスキルにはレベル4（指導可）の人がいません</small>
+              <small className="muted">同じチームに、このスキルがレベル4（指導可）の人がいません</small>
             )}
             {touched && problems.assessor && <p className="error-text">{problems.assessor}</p>}
           </div>

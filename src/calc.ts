@@ -137,12 +137,15 @@ export interface PersonView {
 export const ASSESSOR_LEVEL = 4
 
 /**
- * そのスキルを評価できる人: 在籍中で、そのスキルの現在の評価がレベル4(指導可)の人。
- * 評価される本人は除く。氏名順
+ * そのスキルを評価できる人: 評価される人と同じチーム(現所属)の在籍者で、
+ * そのスキルの現在の評価がレベル4(指導可)の人。本人は除く。氏名順。
+ * 評価される人に現所属が無いときは空(自由記入にする)
  */
-export function skillAssessors(data: Dataset, skillId: string, exceptPersonId?: string): Person[] {
-  return data.persons
-    .filter((p) => p.isActive && p.id !== exceptPersonId)
+export function skillAssessors(data: Dataset, skillId: string, personId: string): Person[] {
+  const orgId = currentAssignment(data.assignments, personId)?.orgId
+  if (!orgId) return []
+  return activeMembers(data.persons, data.assignments, orgId)
+    .filter((p) => p.id !== personId)
     .filter((p) => (currentAssessment(data.assessments, p.id, skillId)?.level ?? 0) >= ASSESSOR_LEVEL)
     .sort((a, b) => a.name.localeCompare(b.name, 'ja'))
 }
