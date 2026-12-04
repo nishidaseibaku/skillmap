@@ -382,8 +382,26 @@ export async function addTrainingCourse(name: string, existingInactiveId?: strin
   if (existingInactiveId) {
     await updateDoc(doc(db, 'trainingCourses', existingInactiveId), { isActive: true })
   } else {
-    await addDoc(collection(db, 'trainingCourses'), { name, isActive: true, createdAt: Date.now() })
+    // 新しい研修は一番右(最後)に並べる
+    await addDoc(collection(db, 'trainingCourses'), { name, isActive: true, createdAt: Date.now(), order: Date.now() })
   }
+}
+
+/** 研修の並び順を保存する(渡した順に 1, 2, 3…) */
+export async function reorderTrainingCourses(orderedIds: string[]): Promise<void> {
+  const batch = writeBatch(db)
+  orderedIds.forEach((id, i) => batch.update(doc(db, 'trainingCourses', id), { order: i + 1 }))
+  await batch.commit()
+}
+
+/** 研修の推奨受講時期(入社◯年目〜◯年目)。未入力は null */
+export async function setCourseRecommendation(id: string, from: number | null, to: number | null): Promise<void> {
+  await updateDoc(doc(db, 'trainingCourses', id), { recommendedFrom: from, recommendedTo: to })
+}
+
+/** 勤続年数(手入力)。未入力は null */
+export async function setYearsOfService(personId: string, years: number | null): Promise<void> {
+  await updateDoc(doc(db, 'persons', personId), { yearsOfService: years })
 }
 
 export async function removeTrainingCourse(id: string): Promise<void> {

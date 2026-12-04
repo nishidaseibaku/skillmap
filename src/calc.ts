@@ -539,10 +539,37 @@ export function trainingMatrix(data: Dataset, filter: OrgFilter): TrainingMatrix
 
   const courseByName = new Map(data.trainingCourses.filter((c) => c.isActive).map((c) => [c.name, c]))
   for (const name of courseByName.keys()) names.add(name)
+  // 研修マスタの並び順(研修を管理で変更)。並び順が無いもの・削除済みの研修は後ろに名称順
   const columns = [...names]
-    .sort((a, b) => a.localeCompare(b, 'ja'))
     .map((name) => ({ name, course: courseByName.get(name) }))
+    .sort(
+      (a, b) =>
+        (a.course?.order ?? Infinity) - (b.course?.order ?? Infinity) || a.name.localeCompare(b.name, 'ja'),
+    )
   return { columns, groups }
+}
+
+/** 研修マスタを並び順で(研修を管理・研修画面の列と同じ順) */
+export function sortedCourses(courses: TrainingCourse[]): TrainingCourse[] {
+  return courses
+    .filter((c) => c.isActive)
+    .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.name.localeCompare(b.name, 'ja'))
+}
+
+/** 勤続年数(満年数)から「入社◯年目」。勤続1年 → 入社2年目 */
+export const serviceYearOrdinal = (yearsOfService: number) => Math.floor(yearsOfService) + 1
+
+/**
+ * 推奨受講時期に入っているか。研修の推奨「入社◯年目〜◯年目」に、その人の入社◯年目が入れば true。
+ * 勤続年数や推奨時期が未入力なら false。片方だけ入力されていれば、その1年だけ
+ */
+export function inRecommendedPeriod(course: TrainingCourse | undefined, yearsOfService: number | null | undefined): boolean {
+  if (!course || yearsOfService === null || yearsOfService === undefined) return false
+  const from = course.recommendedFrom ?? course.recommendedTo
+  const to = course.recommendedTo ?? course.recommendedFrom
+  if (from === null || from === undefined || to === null || to === undefined) return false
+  const n = serviceYearOrdinal(yearsOfService)
+  return n >= Math.min(from, to) && n <= Math.max(from, to)
 }
 
 /** 所属の並び順。名称順で、未所属(undefined)は最後 */

@@ -4,6 +4,8 @@ import {
   orgLabel,
   orgsByDepartment,
   expiryState,
+  inRecommendedPeriod,
+  serviceYearOrdinal,
   licenseRows,
   licensesByName,
   licensesByPerson,
@@ -16,8 +18,9 @@ import {
   type TrainingColumn,
 } from './calc'
 import { TrainingStatusMark } from './TrainingStatusMark'
-import type { Org, PersonLicense, Training } from './types'
+import type { Org, Person, PersonLicense, Training } from './types'
 import { personHref } from './router'
+import { setYearsOfService } from './data'
 import { today } from './ui'
 
 // 研修・資格を全員分まとめて見る画面。登録・修正もここからできる(研修の取り消しは各人の人財画面で行う)。
@@ -308,11 +311,13 @@ export function TrainingsPage({
   data,
   onOpenCell,
   onManageCourses,
+  onToast,
 }: {
   data: Dataset
   /** セルを押したとき。記録があればその記録の修正、無ければその研修の新規登録を開く */
   onOpenCell: (personId: string, column: TrainingColumn, existing: Training | undefined) => void
   onManageCourses: () => void
+  onToast: (message: string) => void
 }) {
   const [filter, setFilter] = useState<OrgFilter>('all')
   const [query, setQuery] = useState('')
@@ -327,7 +332,7 @@ export function TrainingsPage({
     }))
     .filter((g) => g.rows.length > 0)
   const allRows = groups.flatMap((g) => g.rows)
-  const colCount = matrix.columns.length + 1
+  const colCount = matrix.columns.length + 2
 
   return (
     <>
@@ -367,6 +372,9 @@ export function TrainingsPage({
                 <th scope="col" className="sticky-col tm-name">
                   氏名
                 </th>
+                <th scope="col" className="tm-years-col">
+                  勤続年数
+                </th>
                 {matrix.columns.map((col) => {
                   const done = allRows.filter((r) => {
                     const t = r.cells.get(col.name)
@@ -402,8 +410,10 @@ export function TrainingsPage({
                     <tr key={person.id}>
                       <th scope="row" className="sticky-col tm-name">
                         <a href={personHref(person.id)}>{person.name}</a>
-                        <small>{person.empNo}</small>
                       </th>
+                      <td className="tm-years">
+                        <YearsOfServiceInput person={person} onToast={onToast} />
+                      </td>
                       {matrix.columns.map((col) => {
                         const t = cells.get(col.name)
                         // 削除済みの研修で記録が無いマスは、新規登録できないので押せない
@@ -417,8 +427,14 @@ export function TrainingsPage({
                           )
                         }
                         const status = t ? trainingStatus(t, todayIso) : '未受講'
+                        // 推奨受講時期に入っていて、まだ修了していないマスは薄い赤
+                        const recommended = status !== '修了' && inRecommendedPeriod(col.course, person.yearsOfService)
                         return (
-                          <td key={col.name} className="tm-cell">
+                          <td
+                            key={col.name}
+                            className={`tm-cell${recommended ? ' tm-recommended' : ''}`}
+                            title={recommended ? '推奨受講時期です' : undefined}
+                          >
                             <button
                               type="button"
                               className={`cell-btn${t ? '' : ' empty-cell'}`}
@@ -452,6 +468,53 @@ export function TrainingsPage({
         </div>
       )}
     </>
+  )
+}
+
+/** 勤続年数の手入力。入力欄を離れるか Enter で保存する(空欄は未入力) */
+function YearsOfServiceInput({ person, onToast }: { person: Person; onToast: (message: string) => void }) {
+  const saved = person.yearsOfService ?? null
+  const [text, setText] = useState(saved === null ? '' : String(saved))
+  const [busy, setBusy] = useState(false)
+  async function commit() {
+    const t = text.trim()
+    const n = Number(t)
+    const value = t === '' ? null : n
+    if (value !== null && (!Number.isFinite(n) || n < 0 || n > 70)) {
+      onToast('勤続年数は 0〜70 の数字で入力してください')
+      setText(saved === null ? '' : String(saved))
+      return
+    }
+    if (value === saved) return
+    setBusy(true)
+    try {
+      await setYearsOfService(person.id, value)
+      onToast(value === null ? `${person.name} さんの勤続年数を消しました` : `${person.name} さんの勤続年数を ${value}年にしました`)
+    } catch (err) {
+      onToast(`勤続年数を保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <span className="years-input">
+      <input
+        type="number"
+        min={0}
+        max={70}
+        step={1}
+        value={text}
+        disabled={busy}
+        aria-label={`${person.name}の勤続年数`}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+        }}
+      />
+      年
+      {saved !== null && <small className="muted">入社{serviceYearOrdinal(saved)}年目</small>}
+    </span>
   )
 }
 

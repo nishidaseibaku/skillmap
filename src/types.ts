@@ -9,6 +9,8 @@ export interface Person {
   name: string
   employmentType: string
   isActive: boolean
+  /** 勤続年数(満年数)。いまは研修画面で手入力。将来は別のマスタアプリの入社年月日から計算する */
+  yearsOfService?: number | null
 }
 
 /** 部門(例: 醸造部門)。チームをまとめる上位の階層 */
@@ -137,6 +139,11 @@ export interface TrainingCourse {
   name: string
   isActive: boolean
   createdAt: number
+  /** 研修画面の列の並び順(小さいほど左)。未設定は末尾に名称順 */
+  order?: number
+  /** 推奨受講時期「入社◯年目〜◯年目」。勤続年数(満年数)+1 が入社◯年目 */
+  recommendedFrom?: number | null
+  recommendedTo?: number | null
 }
 
 /** 研修受講履歴。人に紐づく */

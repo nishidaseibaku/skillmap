@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -500,6 +500,24 @@ describe('skillHolders', () => {
       ['p1', 3, 'o1'],
       ['p4', 1, 'o2'],
     ])
+  })
+})
+
+describe('inRecommendedPeriod', () => {
+  const c = (recommendedFrom: number | null, recommendedTo: number | null) =>
+    ({ id: 'c', name: 'SA', isActive: true, createdAt: 1, recommendedFrom, recommendedTo })
+  it('勤続年数(満年数)+1 を入社◯年目として、推奨の範囲に入るか', () => {
+    // SA: 入社2年目〜3年目 → 勤続1年・2年が該当
+    expect(inRecommendedPeriod(c(2, 3), 0)).toBe(false)
+    expect(inRecommendedPeriod(c(2, 3), 1)).toBe(true)
+    expect(inRecommendedPeriod(c(2, 3), 2.5)).toBe(true)
+    expect(inRecommendedPeriod(c(2, 3), 3)).toBe(false)
+  })
+  it('未入力なら該当しない。片方だけならその1年', () => {
+    expect(inRecommendedPeriod(c(2, 3), null)).toBe(false)
+    expect(inRecommendedPeriod(c(null, null), 1)).toBe(false)
+    expect(inRecommendedPeriod(c(4, null), 3)).toBe(true)
+    expect(inRecommendedPeriod(undefined, 1)).toBe(false)
   })
 })
 

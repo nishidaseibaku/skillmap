@@ -191,6 +191,7 @@ export default function App() {
               setDialog({ kind: 'training', personId, courseId: column.course?.id, trainingId: existing?.id })
             }
             onManageCourses={() => setDialog({ kind: 'trainingCourses' })}
+            onToast={toast}
           />
         ) : route.page === 'licenses' ? (
           <LicensesPage
