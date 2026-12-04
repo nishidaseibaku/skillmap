@@ -411,7 +411,8 @@ export function TrainingsPage({
                         <a href={personHref(person.id)}>{person.name}</a>
                       </th>
                       <td className="tm-years">
-                        <YearsOfServiceInput person={person} onToast={onToast} />
+                        {/* 保存値が変わったら(読み込み完了・他の画面での更新)入力欄を作り直して最新を表示する */}
+                        <YearsOfServiceInput key={`${person.id}:${person.yearsOfService ?? ""}`} person={person} onToast={onToast} />
                       </td>
                       {matrix.columns.map((col) => {
                         const t = cells.get(col.name)

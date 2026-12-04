@@ -149,7 +149,11 @@ export function TrainingCoursesDialog({
                 <span className="course-name">
                   {c.name} <small>受講記録 {count}件</small>
                 </span>
-                <RecommendationInput course={c} onCommit={saveRecommendation} />
+                <RecommendationInput
+                  key={`${c.id}:${c.recommendedFrom ?? ""}:${c.recommendedTo ?? ""}`}
+                  course={c}
+                  onCommit={saveRecommendation}
+                />
                 {removing === c.id ? (
                   <span>
                     <button type="button" className="btn small danger" disabled={busy} onClick={() => remove(c.id, c.name)}>
