@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { currentAssignment, orgLabel, sameEmpNo, type Dataset } from './calc'
-import { addPersonToTeam, removePerson, updatePerson } from './data'
+import { addPersonToTeam, removePerson, touchOrgs, updatePerson } from './data'
 import { Dialog, today } from './ui'
 
 /** 雇用区分の選択肢。登録済みのデータにある区分もあわせて出す */
@@ -62,6 +62,8 @@ export function PersonDialog({
     setError(undefined)
     try {
       await action()
+      // 追加はそのチーム、編集・削除はその人の現所属チームの更新日を更新する
+      await touchOrgs([org?.id ?? (person && currentAssignment(data.assignments, person.id)?.orgId)])
       onSaved(message)
       onClose()
       after?.()

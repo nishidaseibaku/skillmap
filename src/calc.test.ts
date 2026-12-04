@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -422,6 +422,23 @@ describe('moveSkillRow', () => {
   it('別の名前へは同じ名前の行をまとめて、相手のまとまりの前後へ動かす', () => {
     expect(moveSkillRow(order, nameOf, 'a1', 'c1', true)).toEqual(['b1', 'c1', 'c2', 'a1', 'a2'])
     expect(moveSkillRow(order, nameOf, 'c2', 'b1', false)).toEqual(['a1', 'a2', 'c1', 'c2', 'b1'])
+  })
+})
+
+describe('memberCoreRates', () => {
+  it('コアスキルのうち習得レベル以上の評価がある割合。コア以外は数えない', () => {
+    const d = base()
+    d.skills.push({ id: 's3', name: '重要2', criteria: '', important: true, isActive: true, version: 1 })
+    d.requirements.push({ id: 'r3', orgId: 'o1', skillId: 's3', requiredCount: 1, masteryLevel: 3, isActive: true })
+    const a = (id: string, personId: string, skillId: string, level: 1 | 2 | 3 | 4) =>
+      ({ id, personId, skillId, level, assessedOn: '2026-12-01', assessor: 'x', basis: '', createdAt: 1 })
+    d.assessments = [a('a1', 'p1', 's1', 3), a('a2', 'p1', 's2', 4), a('a3', 'p2', 's3', 2)]
+    const members = activeMembers(d.persons, d.assignments, 'o1')
+    const rates = memberCoreRates(d, teamSkillRows(d, 'o1'), members)
+    expect(rates.map((r) => [r.person.id, r.mastered, r.total, r.rate])).toEqual([
+      ['p1', 1, 2, 0.5],
+      ['p2', 0, 2, 0],
+    ])
   })
 })
 

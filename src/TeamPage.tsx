@@ -10,13 +10,14 @@ import {
   workContentSpans,
   currentAssessment,
   isStaleCriteria,
+  memberCoreRates,
   rowsInTab,
   teamSkillRows,
   teamStats,
   teamTabs,
   type Dataset,
 } from './calc'
-import { reorderRequirements, setSkillCore } from './data'
+import { reorderRequirements, setSkillCore, touchOrgs } from './data'
 import { personHref } from './router'
 import type { Skill } from './types'
 import { LevelBadge, StatCards, Unrated } from './ui'
@@ -79,7 +80,9 @@ export function TeamPage({
   // 並び順はチーム全体で1つ。タブで絞り込んでいても、全体の並びの中で動かして保存する
   function persist(next: string[]) {
     if (next.join() === allIds.join()) return
-    reorderRequirements(next).catch((err: Error) =>
+    reorderRequirements(next)
+      .then(() => touchOrgs([orgId]))
+      .catch((err: Error) =>
       onToast(`並び順を保存できませんでした。もう一度お試しください。(${err.message})`),
     )
   }
@@ -88,6 +91,7 @@ export function TeamPage({
     setSavingCore((s) => new Set(s).add(skill.id))
     try {
       await setSkillCore(skill, important)
+      await touchOrgs([orgId])
       onToast(important ? `「${skill.name}」をコアスキルにしました` : `「${skill.name}」をコアスキルから外しました`)
     } catch (err) {
       onToast(`コアスキルの設定を保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
@@ -138,6 +142,9 @@ export function TeamPage({
         <div>
           {departmentOf(data, org) && <p className="muted dept-name">{departmentOf(data, org)?.name}</p>}
           <h1>{org.name}</h1>
+          <p className="muted updated-at">
+            最終更新：{org.updatedAt ? formatDateTime(org.updatedAt) : '記録なし'}
+          </p>
         </div>
         <div className="head-actions">
           <button type="button" className="btn" onClick={onAddPerson}>
@@ -153,7 +160,12 @@ export function TeamPage({
         </div>
       </header>
 
-      {allRows.length > 0 && <StatCards stats={teamStats(allRows)} />}
+      {allRows.length > 0 && (
+        <div className="team-stats">
+          <StatCards stats={teamStats(allRows)} />
+          {members.length > 0 && <MemberCoreRates items={memberCoreRates(data, allRows, members)} />}
+        </div>
+      )}
 
       <div className="team-tabs">
         <div role="tablist" aria-label="スキルの分類">
@@ -365,5 +377,39 @@ export function TeamPage({
         )}
       </div>
     </>
+  )
+}
+
+/** 例: 2026/12/04 10:30 */
+function formatDateTime(ms: number): string {
+  const d = new Date(ms)
+  const p2 = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}/${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`
+}
+
+/** メンバーごとのコアスキル習得率。最大14名程度を2段に並べる */
+function MemberCoreRates({ items }: { items: ReturnType<typeof memberCoreRates> }) {
+  const total = items[0]?.total ?? 0
+  return (
+    <section className="stat-card member-rates" aria-label="個人のコアスキル習得率">
+      <span className="stat-label">個人のコアスキル習得率{total > 0 && `（コア ${total}）`}</span>
+      {total === 0 ? (
+        <small>コアスキルなし</small>
+      ) : (
+        <ul className="member-rates-grid" style={{ gridTemplateColumns: `repeat(${Math.ceil(items.length / 2)}, minmax(96px, 1fr))` }}>
+          {items.map((m) => (
+            <li key={m.person.id} title={`${m.person.name}：習得 ${m.mastered} / コア ${m.total}`}>
+              <a href={personHref(m.person.id)} className="member-rate-name">
+                {m.person.name}
+              </a>
+              <span className="member-rate-value">{Math.round((m.rate ?? 0) * 100)}%</span>
+              <span className="member-rate-bar" aria-hidden="true">
+                <span style={{ width: `${(m.rate ?? 0) * 100}%` }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

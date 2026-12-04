@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { teamTabs, type Dataset } from './calc'
-import { addSkillTab, removeSkillTab, renameSkillTab, reorderSkillTabs } from './data'
+import { addSkillTab, removeSkillTab, renameSkillTab, reorderSkillTabs, touchOrgs } from './data'
 import { Dialog } from './ui'
 
 const normalize = (s: string) => s.trim().replace(/\s+/g, ' ')
@@ -38,6 +38,7 @@ export function TeamTabsDialog({
     setError(undefined)
     try {
       await action()
+      await touchOrgs([orgId])
       onSaved(message)
       return true
     } catch (err) {

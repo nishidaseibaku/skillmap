@@ -414,7 +414,21 @@ tr.inactive td { color: var(--muted); }
 }
 .team-tab:hover { background: var(--accent-soft); }
 .team-tab[aria-selected='true'] { background: var(--surface); border-bottom-color: var(--surface); font-weight: 700; color: var(--accent); }
-.team-tabs .tab-edit { margin-bottom: 6px; margin-left: 4px; }
+/* 押し間違いを防ぐため、タブから離して置く */
+.team-tabs .tab-edit { margin-bottom: 6px; margin-left: 40px; }
+.updated-at { margin: 4px 0 0; font-size: 12px; }
+/* チームの充足率と、その右に個人の習得率(2段) */
+.team-stats { display: flex; gap: 12px; align-items: stretch; margin-bottom: 16px; }
+.team-stats .stat-cards { margin-bottom: 0; display: flex; }
+.team-stats .stat-cards .stat-card { width: 260px; }
+.member-rates { flex: 1 1 0; min-width: 0; }
+.member-rates-grid { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px 16px; overflow-x: auto; }
+.member-rates-grid li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.member-rate-name { font-size: 13px; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-rate-name:hover { text-decoration: underline; }
+.member-rate-value { font-weight: 700; font-size: 15px; }
+.member-rate-bar { grid-column: 1 / -1; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.member-rate-bar > span { display: block; height: 100%; background: var(--ok); }
 .team-tabpanel { background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 12px 12px; padding: 12px; }
 .team-tabpanel .table-wrap { margin: 0; }
 

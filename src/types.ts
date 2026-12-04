@@ -28,6 +28,8 @@ export interface Org {
   departmentId?: string | null
   /** 部門内の表示順(小さいほど上)。未設定は末尾に名称順 */
   order?: number
+  /** チーム画面の内容を最後に編集した日時(ミリ秒)。v0.14 より前は無い */
+  updatedAt?: number
 }
 
 /** 所属履歴。endDate が null のものが現所属(現在地)。 */

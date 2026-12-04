@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { currentAssignment, orgLabel, sortedOrgs, type Dataset } from './calc'
-import { transferPerson } from './data'
+import { touchOrgs, transferPerson } from './data'
 import { Dialog, today } from './ui'
 
 export function TransferDialog({
@@ -33,6 +33,8 @@ export function TransferDialog({
     setError(undefined)
     try {
       await transferPerson({ personId, currentAssignmentId: cur?.id, toOrgId, date })
+      // 異動元・異動先の両方のメンバーが変わる
+      await touchOrgs([cur?.orgId, toOrgId])
       const to = data.orgs.find((o) => o.id === toOrgId)
       onSaved(`${person.name} さんを「${orgLabel(data, to)}」へ異動しました。これまでのスキルは保持されます`)
       onClose()

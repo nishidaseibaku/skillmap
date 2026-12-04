@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { criteriaAt, currentAssessment, isStaleCriteria, type Dataset } from './calc'
-import { addAssessment } from './data'
+import { criteriaAt, currentAssessment, currentAssignment, isStaleCriteria, type Dataset } from './calc'
+import { addAssessment, touchOrgs } from './data'
 import { Dialog, LevelBadge, today } from './ui'
 import { LEVELS, type Level } from './types'
 
@@ -68,6 +68,8 @@ export function AssessmentDialog({
         basis: '', // 根拠の記入はしない運用(項目は過去の記録との互換のため残す)
         skillVersion: skill.version ?? 1,
       })
+      // 評価はその人の現所属チームのマトリクスに出るので、そのチームの更新日を更新する
+      await touchOrgs([currentAssignment(data.assignments, personId)?.orgId])
       try {
         localStorage.setItem(ASSESSOR_KEY, assessor.trim())
       } catch {

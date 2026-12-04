@@ -286,6 +286,28 @@ export function teamStats(rows: TeamSkillRow[]): TeamStat[] {
   ]
 }
 
+export interface MemberCoreRate {
+  person: Person
+  /** 習得したコアスキルの数 */
+  mastered: number
+  /** チームのコアスキルの数 */
+  total: number
+  /** コアスキルが無いときは undefined */
+  rate?: number
+}
+
+/** メンバーごとのコアスキル習得率。チームのコアスキルのうち、習得レベル以上の評価がある割合 */
+export function memberCoreRates(data: Dataset, rows: TeamSkillRow[], members: Person[]): MemberCoreRate[] {
+  const core = rows.filter((r) => r.skill.important)
+  return members.map((person) => {
+    const mastered = core.filter((r) => {
+      const cur = currentAssessment(data.assessments, person.id, r.skill.id)
+      return cur !== undefined && cur.level >= r.requirement.masteryLevel
+    }).length
+    return { person, mastered, total: core.length, rate: core.length ? mastered / core.length : undefined }
+  })
+}
+
 // ---- チーム画面のタブ(スキルの分類) ----
 
 /** すべてのスキルを表示する固定タブのキー(増減・名称変更の対象外) */

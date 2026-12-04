@@ -94,6 +94,23 @@ export interface NewAssessment {
   skillVersion: number
 }
 
+/**
+ * チーム画面の更新日を今にする。チーム画面に出る内容を編集したときに、そのチームにだけ呼ぶ。
+ * 更新日の記録に失敗しても編集そのものは成功しているので、エラーは表に出さない
+ */
+export async function touchOrgs(orgIds: (string | null | undefined)[]): Promise<void> {
+  const ids = [...new Set(orgIds.filter((x): x is string => !!x))]
+  if (ids.length === 0) return
+  const now = Date.now()
+  try {
+    const batch = writeBatch(db)
+    for (const id of ids) batch.update(doc(db, 'orgs', id), { updatedAt: now })
+    await batch.commit()
+  } catch (err) {
+    console.warn('更新日を記録できませんでした', err)
+  }
+}
+
 /** 評価は上書きせず必ず新規ドキュメントとして追記する(§4) */
 export async function addAssessment(a: NewAssessment): Promise<void> {
   const body: Omit<Assessment, 'id'> = { ...a, createdAt: Date.now() }

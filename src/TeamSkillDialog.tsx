@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { teamTabs, type Dataset } from './calc'
-import { createSkillForTeam, removeSkillFromTeam, updateSkillAndRequirement } from './data'
+import { createSkillForTeam, removeSkillFromTeam, touchOrgs, updateSkillAndRequirement } from './data'
 import { Dialog } from './ui'
 
 /** チームのスキル一覧から開くスキル管理ダイアログ。新しいスキルの追加(requirementId なし)・編集・外す */
@@ -59,6 +59,7 @@ export function TeamSkillDialog({
     setError(undefined)
     try {
       await action()
+      await touchOrgs([orgId])
       onSaved(doneMessage)
       onClose()
     } catch (err) {
@@ -73,6 +74,7 @@ export function TeamSkillDialog({
     setError(undefined)
     try {
       const message = await action()
+      await touchOrgs([orgId])
       onSaved(message)
       onClose()
     } catch (err) {
