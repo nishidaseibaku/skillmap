@@ -285,11 +285,11 @@ tr.inactive td { color: var(--muted); }
 
 .skill-cell { display: flex; align-items: center; gap: 4px; }
 /* 同じスキル名をまとめたセル */
-.matrix .skill-merged { vertical-align: middle; }
+.matrix .skill-merged, .matrix .work-merged { vertical-align: middle; }
 .matrix .skill-merged .skill-name { font-weight: 700; }
 /* 行クリックで編集 */
 .matrix tbody tr[tabindex] { cursor: pointer; }
-.matrix tbody tr[tabindex]:hover > td:not(.cell-td), .matrix tbody tr[tabindex]:hover > th:not(.skill-merged) { background: var(--accent-soft); }
+.matrix tbody tr[tabindex]:hover > td:not(.cell-td):not(.work-merged), .matrix tbody tr[tabindex]:hover > th:not(.skill-merged) { background: var(--accent-soft); }
 .matrix tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .matrix .skill-col .skill-name { color: var(--accent); }
 .drag-handle {

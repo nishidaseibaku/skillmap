@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -392,7 +392,20 @@ describe('skillNameSpans', () => {
   })
 })
 
+describe('workContentSpans', () => {
+  it('同じスキル名で作業内容が同じ行をまとめる。空欄や別のスキル名とはまとめない', () => {
+    const row = (name: string, workContent: string) => ({ skill: { name, workContent } }) as Parameters<typeof workContentSpans>[0][number]
+    const rows = [row('P', 'ラダー'), row('P', 'ラダー '), row('P', ''), row('P', ''), row('Q', 'ラダー')]
+    expect(workContentSpans(rows)).toEqual([2, 0, 1, 1, 1])
+  })
+})
+
 describe('clusterByName', () => {
+  it('同じスキル名の中で、離れた同じ作業内容を寄せる', () => {
+    const rows = [['P', 'x'], ['P', 'y'], ['P', 'x'], ['P', '']].map(([name, workContent], i) => ({ i, skill: { name, workContent } }))
+    expect(clusterByName(rows).map((r) => r.i)).toEqual([0, 2, 1, 3])
+  })
+
   it('離れた同じスキル名を最初の位置に寄せる。それ以外の順は変えない', () => {
     const rows = ['A', 'B', 'C', 'B ', 'A', 'D'].map((name, i) => ({ i, skill: { name } }))
     expect(clusterByName(rows).map((r) => r.i)).toEqual([0, 4, 1, 3, 2, 5])

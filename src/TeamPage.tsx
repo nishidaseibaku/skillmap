@@ -7,6 +7,7 @@ import {
   groupRowsByTab,
   moveSkillRow,
   skillNameSpans,
+  workContentSpans,
   currentAssessment,
   isStaleCriteria,
   rowsInTab,
@@ -244,9 +245,12 @@ export function TeamPage({
                   {(() => {
                     // 同じスキル名が続く行は、スキル名のセルを1つにまとめる(作業内容ごとに分けたスキル)
                     const spans = skillNameSpans(g.rows)
+                    // 同じスキルで作業内容も同じ行は、作業内容のセルもまとめる
+                    const workSpans = workContentSpans(g.rows)
                     return g.rows.map((r, ri) => {
                     const id = r.requirement.id
                     const span = spans[ri]
+                    const workSpan = workSpans[ri]
                     const dropClass =
                       over?.id === id && dragId !== id ? (over.after ? ' drop-after' : ' drop-before') : ''
                     const shared = usedInTeams(r.skill.id) > 1
@@ -261,7 +265,7 @@ export function TeamPage({
                         aria-label={`${r.skill.name}${r.skill.workContent ? `（${r.skill.workContent}）` : ''}。Enterで編集`}
                         onClick={(e) => {
                           // チェックボックス・並び替え・評価セル・まとめたスキル名のセルは除く
-                          if ((e.target as Element).closest('button, input, a, .cell-td, .skill-merged')) return
+                          if ((e.target as Element).closest('button, input, a, .cell-td, .skill-merged, .work-merged')) return
                           onEditSkill(id)
                         }}
                         onKeyDown={(e) => {
@@ -315,7 +319,15 @@ export function TeamPage({
                             </div>
                           </th>
                         )}
-                        <td className="criteria-cell">{r.skill.workContent}</td>
+                        {workSpan > 0 && (
+                          <td
+                            className={`criteria-cell${workSpan > 1 ? ' work-merged' : ''}`}
+                            rowSpan={workSpan}
+                            title={workSpan > 1 ? '編集したい行（基準など）をクリックしてください' : undefined}
+                          >
+                            {r.skill.workContent}
+                          </td>
+                        )}
                         <td className="criteria-cell">{r.skill.criteria}</td>
                         <td className="num-col">{r.requirement.requiredCount}人</td>
                         <td className={`num-col${r.shortage > 0 ? ' num-short' : ''}`}>

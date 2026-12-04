@@ -204,15 +204,27 @@ export const skillNameKey = (name: string) => name.trim()
  * 同じスキル名の行を、最初に出てくる位置に寄せて並べる(離れていてもまとめる)。
  * 名前ごとの中、名前どうしの順は元の並び順のまま
  */
-export function clusterByName<T extends { skill: { name: string } }>(rows: T[]): T[] {
-  const byName = new Map<string, T[]>()
-  for (const r of rows) {
-    const k = skillNameKey(r.skill.name)
-    const list = byName.get(k)
+export function clusterByName<T extends { skill: { name: string; workContent?: string } }>(rows: T[]): T[] {
+  // 同じスキル名の中では、さらに同じ作業内容を寄せる(作業内容が空の行は寄せない)
+  return clusterBy(clusterBy(rows, (r) => skillNameKey(r.skill.name)), (r, i) => workKey(r, i))
+}
+
+/** 作業内容をまとめる単位。スキル名+作業内容。作業内容が空の行は1行ずつ別扱い */
+function workKey(r: { skill: { name: string; workContent?: string } }, i: number): string {
+  const w = (r.skill.workContent ?? '').trim()
+  return w ? `${skillNameKey(r.skill.name)}\u0000${w}` : `\u0001${i}`
+}
+
+/** 同じキーの行を最初に出てくる位置に寄せる(それ以外の順は変えない) */
+function clusterBy<T>(rows: T[], key: (r: T, i: number) => string): T[] {
+  const byKey = new Map<string, T[]>()
+  rows.forEach((r, i) => {
+    const k = key(r, i)
+    const list = byKey.get(k)
     if (list) list.push(r)
-    else byName.set(k, [r])
-  }
-  return [...byName.values()].flat()
+    else byKey.set(k, [r])
+  })
+  return [...byKey.values()].flat()
 }
 
 /**
@@ -298,11 +310,20 @@ export function rowsInTab(rows: TeamSkillRow[], tabKey: string): TeamSkillRow[] 
  * スキル名の列をまとめて表示するための行数。連続する行のスキル名が同じなら1つのセルにまとめる。
  * 戻り値は各行のセルの rowSpan。まとめられて描かない行は 0
  */
-export function skillNameSpans(rows: TeamSkillRow[]): number[] {
+export function skillNameSpans(rows: Pick<TeamSkillRow, 'skill'>[]): number[] {
+  return spansBy(rows, (r) => skillNameKey(r.skill.name))
+}
+
+/** 作業内容の列をまとめる rowSpan。同じスキル名で、作業内容が同じ行が続くときにまとめる(空欄はまとめない) */
+export function workContentSpans(rows: Pick<TeamSkillRow, 'skill'>[]): number[] {
+  return spansBy(rows, workKey)
+}
+
+function spansBy<T>(rows: T[], key: (r: T, i: number) => string): number[] {
   const spans = rows.map(() => 0)
   let start = 0
   for (let i = 1; i <= rows.length; i++) {
-    if (i === rows.length || skillNameKey(rows[i].skill.name) !== skillNameKey(rows[start].skill.name)) {
+    if (i === rows.length || key(rows[i], i) !== key(rows[start], start)) {
       spans[start] = i - start
       start = i
     }
