@@ -466,6 +466,15 @@ describe('skillAssessors', () => {
   })
 })
 
+describe('currentAssessment の取り消し', () => {
+  it('最新の記録が取り消し(level null)なら未評価。その後に評価し直せばその評価', () => {
+    const a = (id: string, level: 3 | null, createdAt: number) =>
+      ({ id, personId: 'p1', skillId: 's1', level, assessedOn: '2026-12-04', assessor: 'x', basis: '', createdAt })
+    expect(currentAssessment([a('a1', 3, 1), a('a2', null, 2)], 'p1', 's1')).toBeUndefined()
+    expect(currentAssessment([a('a1', 3, 1), a('a2', null, 2), a('a3', 3, 3)], 'p1', 's1')?.id).toBe('a3')
+  })
+})
+
 describe('sameEmpNo', () => {
   it('先頭の0や前後の空白だけが違う番号は同じとみなす', () => {
     expect(sameEmpNo('0001', '00001')).toBe(true)

@@ -31,11 +31,15 @@ export interface Dataset {
 }
 
 /** 同一人物×スキルの最新の評価 */
+/** レベルが付いている評価(取り消しの記録ではないもの) */
+export type RatedAssessment = Assessment & { level: Level }
+
+/** 現在の評価。最新の記録が取り消しなら未評価(undefined) */
 export function currentAssessment(
   assessments: Assessment[],
   personId: string,
   skillId: string,
-): Assessment | undefined {
+): RatedAssessment | undefined {
   let best: Assessment | undefined
   for (const a of assessments) {
     if (a.personId !== personId || a.skillId !== skillId) continue
@@ -47,7 +51,7 @@ export function currentAssessment(
       best = a
     }
   }
-  return best
+  return best && best.level !== null ? (best as RatedAssessment) : undefined
 }
 
 export function currentAssignment(assignments: Assignment[], personId: string): Assignment | undefined {

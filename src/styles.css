@@ -187,6 +187,8 @@ tbody tr:last-child > * { border-bottom: 0; }
 /* misc blocks */
 .empty { background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); padding: 20px; color: var(--muted); }
 .hint { color: var(--muted); margin: 0 0 8px; }
+.note-box { background: var(--warn-soft); color: var(--warn); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+.level-choices + .hint { margin: 6px 0 0; font-size: 12px; }
 .timeline { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .timeline li { padding: 8px 12px; display: flex; gap: 12px; align-items: center; border-bottom: 1px solid var(--border); }
 .timeline li:last-child { border-bottom: 0; }

@@ -87,7 +87,8 @@ export function useDataset(retryKey: number): LoadState {
 export interface NewAssessment {
   personId: string
   skillId: string
-  level: Level
+  /** null は評価の取り消し(未評価に戻す) */
+  level: Level | null
   assessedOn: string
   assessor: string
   basis: string

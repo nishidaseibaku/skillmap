@@ -288,7 +288,7 @@ export function PersonPage({
                       {isStaleCriteria(data, h) && <span className="tag tag-draft">旧基準</span>}
                     </td>
                     <td>
-                      <LevelBadge level={h.level} />
+                      {h.level === null ? <span className="tag">取り消し</span> : <LevelBadge level={h.level} />}
                     </td>
                     <td>{h.assessor}</td>
                     {showBasis && <td className="basis-cell">{h.basis || <span className="muted">—</span>}</td>}

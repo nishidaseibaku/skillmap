@@ -23,6 +23,8 @@ export function AssessmentDialog({
   const current = currentAssessment(data.assessments, personId, skillId)
 
   const [level, setLevel] = useState<Level | undefined>(current?.level)
+  /** 今の評価を取り消して未評価に戻す(選んでいたレベルをもう一度押して外した) */
+  const clearing = level === undefined && !!current
   const [assessedOn, setAssessedOn] = useState(today())
   // 評価者は、そのスキルがレベル4(指導可)の人から選ぶ。4の人がいないときだけ自由記入
   const assessors = useMemo(() => skillAssessors(data, skillId, personId), [data, skillId, personId])
@@ -46,23 +48,25 @@ export function AssessmentDialog({
   )
 
   const problems = {
-    level: level === undefined ? 'レベルを選んでください' : '',
+    // 今の評価があるときは、レベルを外して保存すると「取り消し」(未評価に戻す)
+    level: level === undefined && !current ? 'レベルを選んでください' : '',
     date: assessedOn ? '' : '評価日を入力してください',
-    assessor: assessor.trim() ? '' : noAssessor ? '評価者を入力してください' : '評価者を選んでください',
+    assessor:
+      assessor.trim() || clearing ? '' : noAssessor ? '評価者を入力してください' : '評価者を選んでください',
   }
   const invalid = Object.values(problems).some(Boolean)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
-    if (invalid || level === undefined || saving) return
+    if (invalid || (level === undefined && !clearing) || saving) return
     setSaving(true)
     setError(undefined)
     try {
       await addAssessment({
         personId,
         skillId,
-        level,
+        level: level ?? null,
         assessedOn,
         assessor: assessor.trim(),
         basis: '', // 根拠の記入はしない運用(項目は過去の記録との互換のため残す)
@@ -70,7 +74,11 @@ export function AssessmentDialog({
       })
       // 評価はその人の現所属チームのマトリクスに出るので、そのチームの更新日を更新する
       await touchOrgs([currentAssignment(data.assignments, personId)?.orgId])
-      onSaved(`${person.name} さんの「${skill.name}」を評価として保存しました`)
+      onSaved(
+        clearing
+          ? `${person.name} さんの「${skill.name}」の評価を取り消しました（未評価に戻しました）`
+          : `${person.name} さんの「${skill.name}」を評価として保存しました`,
+      )
       onClose()
     } catch (err) {
       // 入力内容は保持したまま、再試行できるようにする
@@ -108,6 +116,10 @@ export function AssessmentDialog({
                   value={l.level}
                   checked={level === l.level}
                   onChange={() => setLevel(l.level)}
+                  // 選んでいるレベルをもう一度押すと選択を外す(未評価に戻す)
+                  onClick={() => {
+                    if (level === l.level) setLevel(undefined)
+                  }}
                 />
                 <LevelBadge level={l.level} compact />
                 <span className="choice-text">
@@ -117,6 +129,12 @@ export function AssessmentDialog({
               </label>
             ))}
           </div>
+          <p className="muted hint">選んでいるレベルをもう一度押すと、選択を外せます。</p>
+          {clearing && (
+            <p className="note-box" role="status">
+              レベルを選んでいません。このまま保存すると、今の評価を取り消して「未評価（ー）」に戻します。
+            </p>
+          )}
           {touched && problems.level && <p className="error-text">{problems.level}</p>}
         </fieldset>
 
@@ -166,7 +184,7 @@ export function AssessmentDialog({
             <ul>
               {history.map((h) => (
                 <li key={h.id}>
-                  <LevelBadge level={h.level} compact />{' '}
+                  {h.level === null ? <span className="tag">取り消し</span> : <LevelBadge level={h.level} compact />}{' '}
                   <span className="tag">基準 v{h.skillVersion ?? 1}</span>
                   {isStaleCriteria(data, h) && <span className="tag tag-draft">旧基準</span>}{' '}
                   <span className="muted">
@@ -191,7 +209,7 @@ export function AssessmentDialog({
             キャンセル
           </button>
           <button type="submit" className="btn primary" disabled={saving}>
-            {saving ? '保存中…' : error ? '再試行して保存' : '保存'}
+            {saving ? '保存中…' : error ? '再試行して保存' : clearing ? '評価を取り消して保存' : '保存'}
           </button>
         </div>
       </form>

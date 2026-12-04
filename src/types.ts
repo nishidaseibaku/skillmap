@@ -96,7 +96,8 @@ export interface Assessment {
   id: string
   personId: string
   skillId: string
-  level: Level
+  /** null は「評価の取り消し」(未評価に戻す)。評価は上書きしないので、取り消しも1件の記録として追記する */
+  level: Level | null
   assessedOn: string
   assessor: string
   basis: string
