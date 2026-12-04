@@ -335,6 +335,7 @@ function SkillTable({
         <thead>
           <tr>
             <th scope="col">スキル</th>
+            <th scope="col">作業内容</th>
             <th scope="col">基準</th>
             <th scope="col">現在のレベル</th>
             {showRequirement && <th scope="col">判定</th>}
@@ -350,6 +351,7 @@ function SkillTable({
                 {r.skill.name}
                 {r.skill.important && <span className="tag tag-important">コア</span>}
               </td>
+              <td className="criteria-cell">{r.skill.workContent}</td>
               <td className="criteria-cell">{r.skill.criteria}</td>
               <td>
                 {r.level ? <LevelBadge level={r.level} /> : <Unrated />}

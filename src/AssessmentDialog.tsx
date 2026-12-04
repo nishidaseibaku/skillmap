@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { criteriaAt, currentAssessment, currentAssignment, isStaleCriteria, type Dataset } from './calc'
+import { criteriaAt, currentAssessment, currentAssignment, isStaleCriteria, skillAssessors, type Dataset } from './calc'
 import { addAssessment, touchOrgs } from './data'
 import { Dialog, LevelBadge, today } from './ui'
 import { LEVELS, type Level } from './types'
@@ -32,7 +32,18 @@ export function AssessmentDialog({
 
   const [level, setLevel] = useState<Level | undefined>(current?.level)
   const [assessedOn, setAssessedOn] = useState(today())
-  const [assessor, setAssessor] = useState(loadAssessor)
+  // 評価者は、そのスキルがレベル4(指導可)の人から選ぶ。4の人がいないときだけ自由記入
+  const assessors = useMemo(() => skillAssessors(data, skillId, personId), [data, skillId, personId])
+  const [noAssessor, setNoAssessor] = useState(assessors.length === 0)
+  const [assessor, setAssessor] = useState(() => {
+    const last = loadAssessor()
+    if (assessors.length === 0) return last
+    return assessors.some((p) => p.name === last) ? last : ''
+  })
+  const switchNoAssessor = (on: boolean) => {
+    setNoAssessor(on)
+    setAssessor('')
+  }
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [touched, setTouched] = useState(false)
@@ -48,7 +59,7 @@ export function AssessmentDialog({
   const problems = {
     level: level === undefined ? 'レベルを選んでください' : '',
     date: assessedOn ? '' : '評価日を入力してください',
-    assessor: assessor.trim() ? '' : '評価者を入力してください',
+    assessor: assessor.trim() ? '' : noAssessor ? '評価者を入力してください' : '評価者を選んでください',
   }
   const invalid = Object.values(problems).some(Boolean)
 
@@ -133,13 +144,34 @@ export function AssessmentDialog({
           </div>
           <div className="field">
             <label htmlFor="assessor">評価者</label>
-            <input
-              id="assessor"
-              value={assessor}
-              onChange={(e) => setAssessor(e.target.value)}
-              placeholder="例: 山田 太郎"
-              autoComplete="off"
-            />
+            {noAssessor ? (
+              <input
+                id="assessor"
+                value={assessor}
+                onChange={(e) => setAssessor(e.target.value)}
+                placeholder="例: 山田 太郎"
+                autoComplete="off"
+              />
+            ) : (
+              <select id="assessor" value={assessor} onChange={(e) => setAssessor(e.target.value)}>
+                <option value="">評価者を選択…（レベル4の人）</option>
+                {assessors.map((p) => (
+                  <option key={p.id} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <label className="check-inline">
+              <input type="checkbox" checked={noAssessor} onChange={(e) => switchNoAssessor(e.target.checked)} />
+              レベル4の評価者がいない（自由記入）
+            </label>
+            {!noAssessor && (
+              <small className="muted">このスキルがレベル4（指導可）の人だけ選べます</small>
+            )}
+            {noAssessor && assessors.length === 0 && (
+              <small className="muted">このスキルにはレベル4（指導可）の人がいません</small>
+            )}
             {touched && problems.assessor && <p className="error-text">{problems.assessor}</p>}
           </div>
         </div>

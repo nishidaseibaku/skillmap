@@ -416,6 +416,7 @@ tr.inactive td { color: var(--muted); }
 .team-tab[aria-selected='true'] { background: var(--surface); border-bottom-color: var(--surface); font-weight: 700; color: var(--accent); }
 /* 押し間違いを防ぐため、タブから離して置く */
 .team-tabs .tab-edit { margin-bottom: 6px; margin-left: 40px; }
+.check-inline, .field .check-inline { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 400; font-size: 13px; cursor: pointer; }
 .updated-at { margin: 4px 0 0; font-size: 12px; }
 /* チームの充足率と、その右に個人の習得率(2段) */
 .team-stats { display: flex; gap: 12px; align-items: stretch; margin-bottom: 16px; }

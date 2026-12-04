@@ -133,6 +133,20 @@ export interface PersonView {
   achievementRate?: number
 }
 
+/** 評価できる人の最低レベル(指導可) */
+export const ASSESSOR_LEVEL = 4
+
+/**
+ * そのスキルを評価できる人: 在籍中で、そのスキルの現在の評価がレベル4(指導可)の人。
+ * 評価される本人は除く。氏名順
+ */
+export function skillAssessors(data: Dataset, skillId: string, exceptPersonId?: string): Person[] {
+  return data.persons
+    .filter((p) => p.isActive && p.id !== exceptPersonId)
+    .filter((p) => (currentAssessment(data.assessments, p.id, skillId)?.level ?? 0) >= ASSESSOR_LEVEL)
+    .sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+}
+
 export function personView(data: Dataset, personId: string): PersonView {
   const cur = currentAssignment(data.assignments, personId)
   const currentOrg = cur ? data.orgs.find((o) => o.id === cur.orgId) : undefined
@@ -149,8 +163,10 @@ export function personView(data: Dataset, personId: string): PersonView {
       achieved: requirement !== undefined && level !== undefined && level >= requirement.masteryLevel,
     }
   }
+  // 同じスキル名(作業内容ごとに分けたスキル)は作業内容の順に並べる
   const byName = (a: PersonSkillRow, b: PersonSkillRow) =>
-    a.skill.name.localeCompare(b.skill.name, 'ja')
+    a.skill.name.localeCompare(b.skill.name, 'ja') ||
+    (a.skill.workContent ?? '').localeCompare(b.skill.workContent ?? '', 'ja')
 
   const activeSkills = data.skills.filter((s) => s.isActive)
   const required = activeSkills.filter((s) => reqBySkill.has(s.id)).map(mk).sort(byName)
