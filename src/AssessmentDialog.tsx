@@ -4,14 +4,6 @@ import { addAssessment, touchOrgs } from './data'
 import { Dialog, LevelBadge, today } from './ui'
 import { LEVELS, type Level } from './types'
 
-const ASSESSOR_KEY = 'skillmap.assessor'
-const loadAssessor = () => {
-  try {
-    return localStorage.getItem(ASSESSOR_KEY) ?? ''
-  } catch {
-    return ''
-  }
-}
 
 export function AssessmentDialog({
   data,
@@ -35,11 +27,8 @@ export function AssessmentDialog({
   // 評価者は、そのスキルがレベル4(指導可)の人から選ぶ。4の人がいないときだけ自由記入
   const assessors = useMemo(() => skillAssessors(data, skillId, personId), [data, skillId, personId])
   const [noAssessor, setNoAssessor] = useState(assessors.length === 0)
-  const [assessor, setAssessor] = useState(() => {
-    const last = loadAssessor()
-    if (assessors.length === 0) return last
-    return assessors.some((p) => p.name === last) ? last : ''
-  })
+  // 評価者は毎回空欄から選ぶ(前回の評価者は引き継がない)
+  const [assessor, setAssessor] = useState('')
   const switchNoAssessor = (on: boolean) => {
     setNoAssessor(on)
     setAssessor('')
@@ -81,11 +70,6 @@ export function AssessmentDialog({
       })
       // 評価はその人の現所属チームのマトリクスに出るので、そのチームの更新日を更新する
       await touchOrgs([currentAssignment(data.assignments, personId)?.orgId])
-      try {
-        localStorage.setItem(ASSESSOR_KEY, assessor.trim())
-      } catch {
-        /* 保存できなくても評価登録は成功扱い */
-      }
       onSaved(`${person.name} さんの「${skill.name}」を評価として保存しました`)
       onClose()
     } catch (err) {
