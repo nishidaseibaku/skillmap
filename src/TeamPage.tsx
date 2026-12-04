@@ -387,29 +387,29 @@ function formatDateTime(ms: number): string {
   return `${d.getFullYear()}/${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`
 }
 
-/** メンバーごとのコアスキル習得率。最大14名程度を2段に並べる */
+/**
+ * メンバーごとのコアスキル習得率。チーム全体(all)のコアスキルで計算する。
+ * 1人1つの小さな枠にして、チームの充足率の右に2段で並べる(最大14名程度 → 1段7名)
+ */
 function MemberCoreRates({ items }: { items: ReturnType<typeof memberCoreRates> }) {
-  const total = items[0]?.total ?? 0
   return (
-    <section className="stat-card member-rates" aria-label="個人のコアスキル習得率">
-      <span className="stat-label">個人のコアスキル習得率{total > 0 && `（コア ${total}）`}</span>
-      {total === 0 ? (
-        <small>コアスキルなし</small>
-      ) : (
-        <ul className="member-rates-grid" style={{ gridTemplateColumns: `repeat(${Math.ceil(items.length / 2)}, minmax(96px, 1fr))` }}>
-          {items.map((m) => (
-            <li key={m.person.id} title={`${m.person.name}：習得 ${m.mastered} / コア ${m.total}`}>
-              <a href={personHref(m.person.id)} className="member-rate-name">
-                {m.person.name}
-              </a>
-              <span className="member-rate-value">{Math.round((m.rate ?? 0) * 100)}%</span>
-              <span className="member-rate-bar" aria-hidden="true">
-                <span style={{ width: `${(m.rate ?? 0) * 100}%` }} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <ul
+      className="member-rates"
+      aria-label="個人のコアスキル習得率"
+      style={{ gridTemplateColumns: `repeat(${Math.ceil(items.length / 2)}, 112px)` }}
+    >
+      {items.map((m) => (
+        <li key={m.person.id}>
+          <a
+            href={personHref(m.person.id)}
+            className="member-rate"
+            title={m.total ? `${m.person.name}：コアスキル ${m.total} のうち ${m.mastered} を習得` : 'コアスキルなし'}
+          >
+            <span className="member-rate-name">{m.person.name}</span>
+            <span className="member-rate-value">{m.rate === undefined ? '—' : `${Math.round(m.rate * 100)}%`}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   )
 }

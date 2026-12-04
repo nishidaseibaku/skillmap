@@ -421,14 +421,16 @@ tr.inactive td { color: var(--muted); }
 .team-stats { display: flex; gap: 12px; align-items: stretch; margin-bottom: 16px; }
 .team-stats .stat-cards { margin-bottom: 0; display: flex; }
 .team-stats .stat-cards .stat-card { width: 260px; }
-.member-rates { flex: 1 1 0; min-width: 0; }
-.member-rates-grid { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px 16px; overflow-x: auto; }
-.member-rates-grid li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 6px; min-width: 0; }
-.member-rate-name { font-size: 13px; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.member-rate-name:hover { text-decoration: underline; }
-.member-rate-value { font-weight: 700; font-size: 15px; }
-.member-rate-bar { grid-column: 1 / -1; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
-.member-rate-bar > span { display: block; height: 100%; background: var(--ok); }
+/* 個人の習得率: 1人1枠の小さな箱を2段に並べる */
+.member-rates { list-style: none; margin: 0; padding: 0; display: grid; grid-template-rows: repeat(2, 1fr); gap: 8px; align-content: start; min-width: 0; overflow-x: auto; }
+.member-rate {
+  display: flex; flex-direction: column; justify-content: center; height: 100%; box-sizing: border-box;
+  padding: 6px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  color: var(--text); text-decoration: none;
+}
+.member-rate:hover { border-color: var(--accent); }
+.member-rate-name { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-rate-value { font-size: 20px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .team-tabpanel { background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 12px 12px; padding: 12px; }
 .team-tabpanel .table-wrap { margin: 0; }
 
