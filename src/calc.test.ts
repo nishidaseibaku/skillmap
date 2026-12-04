@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -519,6 +519,20 @@ describe('inRecommendedPeriod', () => {
     expect(inRecommendedPeriod(c(4, null), 4)).toBe(true)
     expect(inRecommendedPeriod(c(4, null), 3)).toBe(false)
     expect(inRecommendedPeriod(undefined, 1)).toBe(false)
+  })
+})
+
+describe('trainingCellAlert', () => {
+  const sa = { id: 'c', name: 'SA', isActive: true, createdAt: 1, recommendedFrom: 2, recommendedTo: 3 }
+  it('推奨時期の中で未修了は黄(due)、過ぎて未受講は赤(overdue)', () => {
+    expect(trainingCellAlert(sa, 1, '未受講')).toBeUndefined()
+    expect(trainingCellAlert(sa, 2, '未受講')).toBe('due')
+    expect(trainingCellAlert(sa, 3, '受講予定')).toBe('due')
+    expect(trainingCellAlert(sa, 3, '修了')).toBeUndefined()
+    expect(trainingCellAlert(sa, 4, '未受講')).toBe('overdue')
+    expect(trainingCellAlert(sa, 4, '受講予定')).toBeUndefined()
+    expect(trainingCellAlert(sa, 4, '修了')).toBeUndefined()
+    expect(trainingCellAlert(sa, null, '未受講')).toBeUndefined()
   })
 })
 

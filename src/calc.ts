@@ -561,12 +561,40 @@ export function sortedCourses(courses: TrainingCourse[]): TrainingCourse[] {
  * 勤続年数や推奨時期が未入力なら false。片方だけ入力されていれば、その1年だけ
  */
 export function inRecommendedPeriod(course: TrainingCourse | undefined, yearsOfService: number | null | undefined): boolean {
-  if (!course || yearsOfService === null || yearsOfService === undefined) return false
-  const from = course.recommendedFrom ?? course.recommendedTo
-  const to = course.recommendedTo ?? course.recommendedFrom
-  if (from === null || from === undefined || to === null || to === undefined) return false
+  return recommendationPhase(course, yearsOfService) === 'in'
+}
+
+/**
+ * 推奨受講時期から見た今の位置。'in' = 推奨時期の中、'past' = 推奨時期を過ぎた、'before' = まだ前。
+ * 勤続年数や推奨時期が未入力なら undefined
+ */
+export function recommendationPhase(
+  course: TrainingCourse | undefined,
+  yearsOfService: number | null | undefined,
+): 'before' | 'in' | 'past' | undefined {
+  if (!course || yearsOfService === null || yearsOfService === undefined) return undefined
+  const a = course.recommendedFrom ?? course.recommendedTo
+  const b = course.recommendedTo ?? course.recommendedFrom
+  if (a === null || a === undefined || b === null || b === undefined) return undefined
   const n = Math.floor(yearsOfService)
-  return n >= Math.min(from, to) && n <= Math.max(from, to)
+  if (n < Math.min(a, b)) return 'before'
+  return n > Math.max(a, b) ? 'past' : 'in'
+}
+
+/**
+ * 研修マスの色分け。
+ * - 'due'    : 推奨時期の中で、まだ修了していない(薄い黄)
+ * - 'overdue': 推奨時期を過ぎても受講していない(記録なし)(薄い赤)
+ */
+export function trainingCellAlert(
+  course: TrainingCourse | undefined,
+  yearsOfService: number | null | undefined,
+  status: TrainingStatus,
+): 'due' | 'overdue' | undefined {
+  const phase = recommendationPhase(course, yearsOfService)
+  if (phase === 'in' && status !== '修了') return 'due'
+  if (phase === 'past' && status === '未受講') return 'overdue'
+  return undefined
 }
 
 /** 所属の並び順。名称順で、未所属(undefined)は最後 */

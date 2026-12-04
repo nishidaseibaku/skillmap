@@ -4,7 +4,7 @@ import {
   orgLabel,
   orgsByDepartment,
   expiryState,
-  inRecommendedPeriod,
+  trainingCellAlert,
   licenseRows,
   licensesByName,
   licensesByPerson,
@@ -355,6 +355,8 @@ export function TrainingsPage({
       <p className="legend" aria-label="凡例">
         <TrainingStatusMark status="修了" /> <TrainingStatusMark status="受講中" />{' '}
         <TrainingStatusMark status="受講予定" /> <TrainingStatusMark status="未受講" />
+        <span className="legend-swatch tm-due">推奨受講時期</span>
+        <span className="legend-swatch tm-overdue">推奨時期を過ぎて未受講</span>
       </p>
 
       {matrix.columns.length === 0 ? (
@@ -427,13 +429,19 @@ export function TrainingsPage({
                           )
                         }
                         const status = t ? trainingStatus(t, todayIso) : '未受講'
-                        // 推奨受講時期に入っていて、まだ修了していないマスは薄い赤
-                        const recommended = status !== '修了' && inRecommendedPeriod(col.course, person.yearsOfService)
+                        // 推奨受講時期の中で未修了 → 薄い黄、推奨時期を過ぎても未受講 → 薄い赤
+                        const alert = trainingCellAlert(col.course, person.yearsOfService, status)
                         return (
                           <td
                             key={col.name}
-                            className={`tm-cell${recommended ? ' tm-recommended' : ''}`}
-                            title={recommended ? '推奨受講時期です' : undefined}
+                            className={`tm-cell${alert ? ` tm-${alert}` : ''}`}
+                            title={
+                              alert === 'due'
+                                ? '推奨受講時期です'
+                                : alert === 'overdue'
+                                  ? '推奨受講時期を過ぎていますが、まだ受講していません'
+                                  : undefined
+                            }
                           >
                             <button
                               type="button"
