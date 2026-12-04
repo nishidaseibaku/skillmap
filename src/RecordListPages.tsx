@@ -5,7 +5,6 @@ import {
   orgsByDepartment,
   expiryState,
   inRecommendedPeriod,
-  serviceYearOrdinal,
   licenseRows,
   licensesByName,
   licensesByPerson,
@@ -480,8 +479,8 @@ function YearsOfServiceInput({ person, onToast }: { person: Person; onToast: (me
     const t = text.trim()
     const n = Number(t)
     const value = t === '' ? null : n
-    if (value !== null && (!Number.isFinite(n) || n < 0 || n > 70)) {
-      onToast('勤続年数は 0〜70 の数字で入力してください')
+    if (value !== null && (!Number.isInteger(n) || n < 1 || n > 70)) {
+      onToast('勤続年数は 1〜70 の整数（入社◯年目）で入力してください')
       setText(saved === null ? '' : String(saved))
       return
     }
@@ -489,7 +488,7 @@ function YearsOfServiceInput({ person, onToast }: { person: Person; onToast: (me
     setBusy(true)
     try {
       await setYearsOfService(person.id, value)
-      onToast(value === null ? `${person.name} さんの勤続年数を消しました` : `${person.name} さんの勤続年数を ${value}年にしました`)
+      onToast(value === null ? `${person.name} さんの勤続年数を消しました` : `${person.name} さんの勤続年数を ${value}年目にしました`)
     } catch (err) {
       onToast(`勤続年数を保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
     } finally {
@@ -500,7 +499,7 @@ function YearsOfServiceInput({ person, onToast }: { person: Person; onToast: (me
     <span className="years-input">
       <input
         type="number"
-        min={0}
+        min={1}
         max={70}
         step={1}
         value={text}
@@ -512,8 +511,7 @@ function YearsOfServiceInput({ person, onToast }: { person: Person; onToast: (me
           if (e.key === 'Enter') e.currentTarget.blur()
         }}
       />
-      年
-      {saved !== null && <small className="muted">入社{serviceYearOrdinal(saved)}年目</small>}
+      年目
     </span>
   )
 }

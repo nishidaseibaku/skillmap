@@ -506,17 +506,18 @@ describe('skillHolders', () => {
 describe('inRecommendedPeriod', () => {
   const c = (recommendedFrom: number | null, recommendedTo: number | null) =>
     ({ id: 'c', name: 'SA', isActive: true, createdAt: 1, recommendedFrom, recommendedTo })
-  it('勤続年数(満年数)+1 を入社◯年目として、推奨の範囲に入るか', () => {
-    // SA: 入社2年目〜3年目 → 勤続1年・2年が該当
-    expect(inRecommendedPeriod(c(2, 3), 0)).toBe(false)
-    expect(inRecommendedPeriod(c(2, 3), 1)).toBe(true)
-    expect(inRecommendedPeriod(c(2, 3), 2.5)).toBe(true)
-    expect(inRecommendedPeriod(c(2, 3), 3)).toBe(false)
+  it('勤続年数(入社◯年目)が推奨の範囲に入るか', () => {
+    // SA: 入社2年目〜3年目 → 勤続年数 2・3 が該当
+    expect(inRecommendedPeriod(c(2, 3), 1)).toBe(false)
+    expect(inRecommendedPeriod(c(2, 3), 2)).toBe(true)
+    expect(inRecommendedPeriod(c(2, 3), 3)).toBe(true)
+    expect(inRecommendedPeriod(c(2, 3), 4)).toBe(false)
   })
   it('未入力なら該当しない。片方だけならその1年', () => {
     expect(inRecommendedPeriod(c(2, 3), null)).toBe(false)
     expect(inRecommendedPeriod(c(null, null), 1)).toBe(false)
-    expect(inRecommendedPeriod(c(4, null), 3)).toBe(true)
+    expect(inRecommendedPeriod(c(4, null), 4)).toBe(true)
+    expect(inRecommendedPeriod(c(4, null), 3)).toBe(false)
     expect(inRecommendedPeriod(undefined, 1)).toBe(false)
   })
 })

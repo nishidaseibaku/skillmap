@@ -556,11 +556,8 @@ export function sortedCourses(courses: TrainingCourse[]): TrainingCourse[] {
     .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.name.localeCompare(b.name, 'ja'))
 }
 
-/** 勤続年数(満年数)から「入社◯年目」。勤続1年 → 入社2年目 */
-export const serviceYearOrdinal = (yearsOfService: number) => Math.floor(yearsOfService) + 1
-
 /**
- * 推奨受講時期に入っているか。研修の推奨「入社◯年目〜◯年目」に、その人の入社◯年目が入れば true。
+ * 推奨受講時期に入っているか。研修の推奨「入社◯年目〜◯年目」に、その人の勤続年数(◯年目)が入れば true。
  * 勤続年数や推奨時期が未入力なら false。片方だけ入力されていれば、その1年だけ
  */
 export function inRecommendedPeriod(course: TrainingCourse | undefined, yearsOfService: number | null | undefined): boolean {
@@ -568,7 +565,7 @@ export function inRecommendedPeriod(course: TrainingCourse | undefined, yearsOfS
   const from = course.recommendedFrom ?? course.recommendedTo
   const to = course.recommendedTo ?? course.recommendedFrom
   if (from === null || from === undefined || to === null || to === undefined) return false
-  const n = serviceYearOrdinal(yearsOfService)
+  const n = Math.floor(yearsOfService)
   return n >= Math.min(from, to) && n <= Math.max(from, to)
 }
 
