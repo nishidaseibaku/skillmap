@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, groupRowsByTab, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -380,6 +380,35 @@ describe('groupRowsByTab', () => {
       ['出荷', ['r1']],
       [undefined, ['r2']],
     ])
+  })
+})
+
+describe('skillNameSpans', () => {
+  it('連続する同じスキル名(前後の空白は無視)を1つにまとめ、離れた同名はまとめない', () => {
+    const row = (name: string) => ({ skill: { name } }) as Parameters<typeof skillNameSpans>[0][number]
+    const rows = ['A', 'B', 'B ', 'B', 'C', 'B'].map(row)
+    expect(skillNameSpans(rows)).toEqual([1, 3, 0, 0, 1, 1])
+    expect(skillNameSpans([])).toEqual([])
+  })
+})
+
+describe('clusterByName', () => {
+  it('離れた同じスキル名を最初の位置に寄せる。それ以外の順は変えない', () => {
+    const rows = ['A', 'B', 'C', 'B ', 'A', 'D'].map((name, i) => ({ i, skill: { name } }))
+    expect(clusterByName(rows).map((r) => r.i)).toEqual([0, 4, 1, 3, 2, 5])
+  })
+})
+
+describe('moveSkillRow', () => {
+  const names: Record<string, string> = { a1: 'A', a2: 'A', b1: 'B', c1: 'C', c2: 'C' }
+  const nameOf = (id: string) => names[id]
+  const order = ['a1', 'a2', 'b1', 'c1', 'c2']
+  it('同じ名前の中では1行だけ動かす', () => {
+    expect(moveSkillRow(order, nameOf, 'a2', 'a1', false)).toEqual(['a2', 'a1', 'b1', 'c1', 'c2'])
+  })
+  it('別の名前へは同じ名前の行をまとめて、相手のまとまりの前後へ動かす', () => {
+    expect(moveSkillRow(order, nameOf, 'a1', 'c1', true)).toEqual(['b1', 'c1', 'c2', 'a1', 'a2'])
+    expect(moveSkillRow(order, nameOf, 'c2', 'b1', false)).toEqual(['a1', 'a2', 'c1', 'c2', 'b1'])
   })
 })
 

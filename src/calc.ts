@@ -197,6 +197,47 @@ export function moveId(ids: string[], from: string, to: string, after: boolean):
   return rest
 }
 
+/** スキル名をまとめる単位(前後の空白は無視) */
+export const skillNameKey = (name: string) => name.trim()
+
+/**
+ * 同じスキル名の行を、最初に出てくる位置に寄せて並べる(離れていてもまとめる)。
+ * 名前ごとの中、名前どうしの順は元の並び順のまま
+ */
+export function clusterByName<T extends { skill: { name: string } }>(rows: T[]): T[] {
+  const byName = new Map<string, T[]>()
+  for (const r of rows) {
+    const k = skillNameKey(r.skill.name)
+    const list = byName.get(k)
+    if (list) list.push(r)
+    else byName.set(k, [r])
+  }
+  return [...byName.values()].flat()
+}
+
+/**
+ * スキル行の並び替え。同じ名前の中なら1行だけ動かす。別の名前へ動かすときは、
+ * 同じ名前の行をまとめて動かし、移動先の名前のまとまりの前(後)に入れる
+ */
+export function moveSkillRow(
+  order: string[],
+  nameOf: (id: string) => string,
+  from: string,
+  to: string,
+  after: boolean,
+): string[] {
+  if (from === to) return order
+  const key = (id: string) => skillNameKey(nameOf(id))
+  if (key(from) === key(to)) return moveId(order, from, to, after)
+  const block = order.filter((id) => key(id) === key(from))
+  const rest = order.filter((id) => key(id) !== key(from))
+  const targets = rest.filter((id) => key(id) === key(to))
+  if (targets.length === 0) return order
+  const idx = rest.indexOf(after ? targets[targets.length - 1] : targets[0])
+  rest.splice(after ? idx + 1 : idx, 0, ...block)
+  return rest
+}
+
 export type ExpiryState = 'none' | 'ok' | 'soon' | 'expired'
 
 /** 有効期限の状態。期限切れ、または `soonDays` 日以内に切れるものを警告対象にする */
@@ -251,6 +292,22 @@ export function teamTabs(data: Dataset, orgId: string): SkillTab[] {
  */
 export function rowsInTab(rows: TeamSkillRow[], tabKey: string): TeamSkillRow[] {
   return tabKey === ALL_TAB ? rows : rows.filter((r) => r.requirement.tabId === tabKey)
+}
+
+/**
+ * スキル名の列をまとめて表示するための行数。連続する行のスキル名が同じなら1つのセルにまとめる。
+ * 戻り値は各行のセルの rowSpan。まとめられて描かない行は 0
+ */
+export function skillNameSpans(rows: TeamSkillRow[]): number[] {
+  const spans = rows.map(() => 0)
+  let start = 0
+  for (let i = 1; i <= rows.length; i++) {
+    if (i === rows.length || skillNameKey(rows[i].skill.name) !== skillNameKey(rows[start].skill.name)) {
+      spans[start] = i - start
+      start = i
+    }
+  }
+  return spans
 }
 
 export interface TabGroup {

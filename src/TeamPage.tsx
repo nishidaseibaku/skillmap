@@ -3,10 +3,12 @@ import {
   ALL_TAB,
   activeMembers,
   departmentOf,
+  clusterByName,
   groupRowsByTab,
+  moveSkillRow,
+  skillNameSpans,
   currentAssessment,
   isStaleCriteria,
-  moveId,
   rowsInTab,
   teamSkillRows,
   teamStats,
@@ -58,7 +60,10 @@ export function TeamPage({
   const selectTab = (key: string) => setTabByOrg((m) => ({ ...m, [orgId]: key }))
 
   const members = activeMembers(data.persons, data.assignments, orgId)
-  const allRows = teamSkillRows(data, orgId)
+  // 同じスキル名(作業内容ごとに分けたスキル)は離れていても1か所にまとめて表示する
+  const allRows = clusterByName(teamSkillRows(data, orgId))
+  const nameById = new Map(allRows.map((r) => [r.requirement.id, r.skill.name]))
+  const nameOf = (id: string) => nameById.get(id) ?? ''
   // all ではタブの並び順にまとめ、まとまりごとにタブ名の見出し行を出す(タブが無いチームは見出しなし)
   const showGroupHeads = tabKey === ALL_TAB && tabs.length > 0
   const groups = showGroupHeads ? groupRowsByTab(allRows, tabs) : [{ tab: undefined, rows: rowsInTab(allRows, tabKey) }]
@@ -109,7 +114,7 @@ export function TeamPage({
 
   function onRowDrop(e: DragEvent<HTMLTableRowElement>) {
     e.preventDefault()
-    if (dragId && over && dragId !== over.id) persist(moveId(allIds, dragId, over.id, over.after))
+    if (dragId && over && dragId !== over.id) persist(moveSkillRow(allIds, nameOf, dragId, over.id, over.after))
     endDrag()
   }
 
@@ -119,7 +124,7 @@ export function TeamPage({
     e.preventDefault()
     const i = ids.indexOf(id)
     const target = ids[e.key === 'ArrowUp' ? i - 1 : i + 1]
-    if (target && sameGroup(id, target)) persist(moveId(allIds, id, target, e.key === 'ArrowDown'))
+    if (target && sameGroup(id, target)) persist(moveSkillRow(allIds, nameOf, id, target, e.key === 'ArrowDown'))
   }
 
   const tabItems = [{ key: ALL_TAB, name: 'all' }, ...tabs.map((t) => ({ key: t.id, name: t.name }))]
@@ -236,8 +241,12 @@ export function TeamPage({
                           </th>
                         </tr>
                       )}
-                  {g.rows.map((r) => {
+                  {(() => {
+                    // 同じスキル名が続く行は、スキル名のセルを1つにまとめる(作業内容ごとに分けたスキル)
+                    const spans = skillNameSpans(g.rows)
+                    return g.rows.map((r, ri) => {
                     const id = r.requirement.id
+                    const span = spans[ri]
                     const dropClass =
                       over?.id === id && dragId !== id ? (over.after ? ' drop-after' : ' drop-before') : ''
                     const shared = usedInTeams(r.skill.id) > 1
@@ -247,6 +256,17 @@ export function TeamPage({
                         className={`${dragId === id ? 'dragging' : ''}${dropClass}${r.shortage > 0 ? ' row-short' : ''}`}
                         onDragOver={(e) => onRowDragOver(e, id)}
                         onDrop={onRowDrop}
+                        title="クリックして編集"
+                        tabIndex={0}
+                        aria-label={`${r.skill.name}${r.skill.workContent ? `（${r.skill.workContent}）` : ''}。Enterで編集`}
+                        onClick={(e) => {
+                          // チェックボックス・並び替え・評価セル・まとめたスキル名のセルは除く
+                          if ((e.target as Element).closest('button, input, a, .cell-td, .skill-merged')) return
+                          onEditSkill(id)
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && e.target === e.currentTarget) onEditSkill(id)
+                        }}
                       >
                         <td className="sticky-col handle-col">
                           <button
@@ -283,18 +303,18 @@ export function TeamPage({
                             onChange={(e) => toggleCore(r.skill, e.target.checked)}
                           />
                         </td>
-                        <th className="sticky-col skill-col" scope="row">
-                          <div className="skill-cell">
-                            <button
-                              type="button"
-                              className="link-btn"
-                              title="クリックして編集"
-                              onClick={() => onEditSkill(id)}
-                            >
-                              {r.skill.name}
-                            </button>
-                          </div>
-                        </th>
+                        {span > 0 && (
+                          <th className={`sticky-col skill-col${span > 1 ? ' skill-merged' : ''}`} scope="row" rowSpan={span}>
+                            <div className="skill-cell">
+                              <span
+                                className="skill-name"
+                                title={span > 1 ? '編集したい行（作業内容など）をクリックしてください' : undefined}
+                              >
+                                {r.skill.name}
+                              </span>
+                            </div>
+                          </th>
+                        )}
                         <td className="criteria-cell">{r.skill.workContent}</td>
                         <td className="criteria-cell">{r.skill.criteria}</td>
                         <td className="num-col">{r.requirement.requiredCount}人</td>
@@ -322,7 +342,8 @@ export function TeamPage({
                         })}
                       </tr>
                     )
-                  })}
+                  })
+                  })()}
                     </Fragment>
                   ))}
                 </tbody>
