@@ -5,6 +5,8 @@ import {
   orgsByDepartment,
   expiryState,
   trainingCellAlert,
+  trainingSummary,
+  type TrainingSummary,
   licenseRows,
   licensesByName,
   licensesByPerson,
@@ -352,6 +354,8 @@ export function TrainingsPage({
         </div>
       </header>
 
+      <TrainingSummaryTable summary={trainingSummary(data, matrix, todayIso)} />
+
       <p className="legend" aria-label="凡例">
         <TrainingStatusMark status="修了" /> <TrainingStatusMark status="受講中" />{' '}
         <TrainingStatusMark status="受講予定" /> <TrainingStatusMark status="未受講" />
@@ -476,6 +480,78 @@ export function TrainingsPage({
         </div>
       )}
     </>
+  )
+}
+
+/** 推奨受講時期のある研修(SA・SC・SGA など)の進捗表 */
+function TrainingSummaryTable({ summary }: { summary: TrainingSummary }) {
+  if (summary.columns.length === 0) return null
+  const cols = [...summary.columns, summary.total]
+  const monthLabel = (ym: string) => `${Number(ym.slice(5))}月受講予定者`
+  const pct = (r?: number) => (r === undefined ? '—' : `${Math.round(r * 100)}%`)
+  return (
+    <section className="training-summary" aria-labelledby="ts-title">
+      <h2 id="ts-title">推奨研修の進捗</h2>
+      <div className="table-wrap">
+        <table className="list summary-table">
+          <thead>
+            <tr>
+              <th scope="col">
+                <span className="sr-only">項目</span>
+              </th>
+              {cols.map((c) => (
+                <th key={c.name} scope="col" className={c === summary.total ? 'total-col' : undefined}>
+                  {c.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {summary.months.map((ym, i) => (
+              <tr key={ym}>
+                <th scope="row">{monthLabel(ym)}</th>
+                {cols.map((c) => (
+                  <td key={c.name} className={c === summary.total ? 'total-col' : undefined}>
+                    {c.monthly[i]}名
+                  </td>
+                ))}
+              </tr>
+            ))}
+            <tr className="summary-sep">
+              <th scope="row" title="勤続年数が推奨受講時期に入っている人">
+                今期受講対象者
+              </th>
+              {cols.map((c) => (
+                <td key={c.name} className={c === summary.total ? 'total-col' : undefined}>
+                  {c.target}名
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <th scope="row" title="対象者のうち修了している人">
+                今期受講済
+              </th>
+              {cols.map((c) => (
+                <td key={c.name} className={c === summary.total ? 'total-col' : undefined}>
+                  {c.done}名
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <th scope="row">進捗率</th>
+              {cols.map((c) => (
+                <td key={c.name} className={c === summary.total ? 'total-col' : undefined}>
+                  <b>{pct(c.rate)}</b>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">
+        研修を管理で推奨受講時期を設定した研修を集計します。対象者は勤続年数が推奨受講時期に入っている人、受講済はそのうち修了している人です。所属の絞り込みに合わせて数えます。
+      </p>
+    </section>
   )
 }
 

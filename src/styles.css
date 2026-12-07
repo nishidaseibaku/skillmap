@@ -367,7 +367,20 @@ tr.inactive td { color: var(--muted); }
 .course-list li + li { border-top: 1px solid var(--border); }
 .course-list small { margin-left: 8px; }
 .course-list .course-order { display: flex; gap: 2px; }
-.course-list .course-name { flex: 1; }
+.course-list .course-name { flex: 1; min-width: 0; font-weight: 700; }
+.course-list .course-name small { display: block; margin-left: 0; font-weight: 400; color: var(--muted); }
+/* 研修を管理は広めに */
+.dialog.wide:has(.course-list) { width: min(820px, calc(100vw - 24px)); }
+/* 推奨研修の進捗表 */
+.training-summary { margin: 0 0 16px; }
+.training-summary h2 { font-size: 15px; margin: 0 0 8px; }
+.training-summary .table-wrap { display: inline-block; max-width: 100%; }
+.summary-table th, .summary-table td { padding: 6px 14px; white-space: nowrap; }
+.summary-table thead th { text-align: center; }
+.summary-table tbody th { text-align: right; font-weight: 400; color: var(--muted); }
+.summary-table td { text-align: right; font-variant-numeric: tabular-nums; min-width: 72px; }
+.summary-table .total-col { background: var(--bg); font-weight: 700; }
+.summary-table tr.summary-sep > * { border-top: 2px solid var(--border); }
 .btn.icon { padding: 2px 8px; min-width: 0; }
 .course-rec { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .course-rec input { width: 52px; padding: 2px 4px; }

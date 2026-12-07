@@ -597,6 +597,72 @@ export function trainingCellAlert(
   return undefined
 }
 
+export interface TrainingSummaryColumn {
+  name: string
+  /** 月ごとの受講予定者数(months と同じ順)。その月に開始する受講記録がある人の数 */
+  monthly: number[]
+  /** 今期受講対象者: 勤続年数が推奨受講時期に入っている人 */
+  target: number
+  /** 今期受講済: 対象者のうち修了している人 */
+  done: number
+  /** 進捗率(対象者がいなければ undefined) */
+  rate?: number
+}
+
+export interface TrainingSummary {
+  /** 'YYYY-MM'。今月と来月 */
+  months: string[]
+  columns: TrainingSummaryColumn[]
+  total: TrainingSummaryColumn
+}
+
+/** 'YYYY-MM' の n か月後 */
+function addMonths(ym: string, n: number): string {
+  const [y, m] = ym.split('-').map(Number)
+  const d = new Date(y, m - 1 + n, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+/**
+ * 推奨受講時期を設定した研修(SA・SC・SGA など)の進捗表。研修画面の表示対象(所属の絞り込み)の人で数える。
+ * 研修の列の並び順と同じ順。推奨受講時期が無い研修は出さない
+ */
+export function trainingSummary(data: Dataset, matrix: TrainingMatrix, todayIso: string): TrainingSummary {
+  const thisMonth = todayIso.slice(0, 7)
+  const months = [thisMonth, addMonths(thisMonth, 1)]
+  const rows = matrix.groups.flatMap((g) => g.rows)
+  const personIds = new Set(rows.map((r) => r.person.id))
+  const columns: TrainingSummaryColumn[] = matrix.columns
+    .filter((c) => c.course && (c.course.recommendedFrom != null || c.course.recommendedTo != null))
+    .map((col) => {
+      const monthly = months.map(
+        (ym) =>
+          new Set(
+            data.trainings
+              .filter((t) => t.isActive && t.name === col.name && personIds.has(t.personId) && t.attendedOn.slice(0, 7) === ym)
+              .map((t) => t.personId),
+          ).size,
+      )
+      const targets = rows.filter((r) => recommendationPhase(col.course, r.person.yearsOfService) === 'in')
+      const done = targets.filter((r) => {
+        const t = r.cells.get(col.name)
+        return t !== undefined && trainingStatus(t, todayIso) === '修了'
+      }).length
+      return { name: col.name, monthly, target: targets.length, done, rate: targets.length ? done / targets.length : undefined }
+    })
+  const sum = (f: (c: TrainingSummaryColumn) => number) => columns.reduce((n, c) => n + f(c), 0)
+  const target = sum((c) => c.target)
+  const done = sum((c) => c.done)
+  const total = {
+    name: '合計',
+    monthly: months.map((_, i) => sum((c) => c.monthly[i])),
+    target,
+    done,
+    rate: target ? done / target : undefined,
+  }
+  return { months, columns, total }
+}
+
 /** 所属の並び順。名称順で、未所属(undefined)は最後 */
 /** チームの並び順: 部門の順(部門未設定は最後) → 部門内の順 → 名称。未所属(undefined)は最後 */
 function compareOrg(data: Dataset, a: Org | undefined, b: Org | undefined): number {

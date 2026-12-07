@@ -94,7 +94,7 @@ export function TrainingCoursesDialog({
   }
 
   return (
-    <Dialog title="研修を管理" onClose={onClose}>
+    <Dialog title="研修を管理" onClose={onClose} wide>
       <form onSubmit={add} className="inline-field" noValidate>
         <label htmlFor="course-name" className="sr-only">
           追加する研修名
@@ -115,7 +115,7 @@ export function TrainingCoursesDialog({
       </form>
       {error && <p className="error-text">{error}</p>}
       <p className="hint">
-        ↑↓で研修画面の列の並び順を変えられます。推奨受講時期（入社◯年目〜◯年目）を入れると、研修画面で勤続年数が当てはまる人のマスが薄い赤になります。削除しても、登録済みの受講記録は残ります。
+        ↑↓で研修画面の列の並び順を変えられます。推奨受講時期（入社◯年目〜◯年目）を入れると、研修画面で勤続年数が当てはまる人のマスが薄い黄色（過ぎても未受講なら薄い赤）になり、「推奨研修の進捗」の表に出ます。削除しても、登録済みの受講記録は残ります。
       </p>
 
       {courses.length === 0 ? (
@@ -147,7 +147,8 @@ export function TrainingCoursesDialog({
                   </button>
                 </span>
                 <span className="course-name">
-                  {c.name} <small>受講記録 {count}件</small>
+                  {c.name}
+                  <small>受講記録 {count}件</small>
                 </span>
                 <RecommendationInput
                   key={`${c.id}:${c.recommendedFrom ?? ""}:${c.recommendedTo ?? ""}`}
@@ -182,7 +183,7 @@ export function TrainingCoursesDialog({
   )
 }
 
-/** 推奨受講時期「入社[ ]年目〜[ ]年目」。入力欄を離れたときに保存する(保存中も続けて入力できるよう無効にしない) */
+/** 推奨受講時期「入社[ ]年目〜[ ]年目」。2つの欄の外へ移ったとき(または Enter)に保存する */
 function RecommendationInput({
   course,
   onCommit,
@@ -194,7 +195,18 @@ function RecommendationInput({
   const [to, setTo] = useState(course.recommendedTo?.toString() ?? '')
   const commit = () => onCommit(course, from, to)
   return (
-    <span className="course-rec" role="group" aria-label={`${course.name}の推奨受講時期`}>
+    <span
+      className="course-rec"
+      role="group"
+      aria-label={`${course.name}の推奨受講時期`}
+      // 2つの欄の間を移動している間は保存しない(途中の値で保存して入力が消えるのを防ぐ)
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commit()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLElement).blur()
+      }}
+    >
       推奨 入社
       <input
         type="number"
@@ -202,7 +214,6 @@ function RecommendationInput({
         value={from}
         aria-label="推奨受講時期の始め（入社◯年目）"
         onChange={(e) => setFrom(e.target.value)}
-        onBlur={commit}
       />
       〜
       <input
@@ -211,7 +222,6 @@ function RecommendationInput({
         value={to}
         aria-label="推奨受講時期の終わり（入社◯年目）"
         onChange={(e) => setTo(e.target.value)}
-        onBlur={commit}
       />
       年目
     </span>
