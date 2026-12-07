@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { orgsByDepartment, sortedOrgs, type Dataset } from './calc'
+import { licenseNameOptions, orgsByDepartment, sortedOrgs, type Dataset } from './calc'
 import { useDataset } from './data'
 import { licensesHref, trainingsHref, useRoute, teamHref } from './router'
 import { LicensesPage, TrainingsPage } from './RecordListPages'
@@ -15,6 +15,7 @@ import { StructureDialog } from './StructureDialog'
 import { TransferDialog } from './TransferDialog'
 import { TrainingDialog } from './TrainingDialog'
 import { TrainingCoursesDialog } from './TrainingCoursesDialog'
+import { LicenseTypesDialog } from './LicenseTypesDialog'
 import { Toasts } from './ui'
 
 type DialogState =
@@ -25,6 +26,7 @@ type DialogState =
   /** 研修受講。trainingId があればその記録の期間を修正、無ければ新規登録(courseId で研修を選んだ状態にできる) */
   | { kind: 'training'; personId: string; courseId?: string; trainingId?: string }
   | { kind: 'trainingCourses' }
+  | { kind: 'licenseTypes' }
   | { kind: 'teamSkill'; orgId: string; requirementId?: string; tabId?: string | null }
   | { kind: 'teamTabs'; orgId: string }
   /** 氏名の追加(orgId)・編集と削除(personId) */
@@ -198,6 +200,7 @@ export default function App() {
             data={data}
             onAddLicense={(personId) => setDialog({ kind: 'license', personId })}
             onEditLicense={(personId, licenseId) => setDialog({ kind: 'license', personId, licenseId })}
+            onManageLicenseTypes={() => setDialog({ kind: 'licenseTypes' })}
           />
         ) : route.page === 'person' ? (
           <PersonPage
@@ -248,9 +251,7 @@ export default function App() {
         <PersonRecordDialog
           person={data.persons.find((p) => p.id === dialog.personId)!}
           existing={data.personLicenses.find((l) => l.id === dialog.licenseId)}
-          nameSuggestions={[...new Set(data.personLicenses.filter((l) => l.isActive).map((l) => l.name))].sort(
-            (a, b) => a.localeCompare(b, 'ja'),
-          )}
+          nameSuggestions={licenseNameOptions(data)}
           onClose={() => setDialog(undefined)}
           onSaved={toast}
         />
@@ -268,6 +269,9 @@ export default function App() {
       )}
       {dialog?.kind === 'trainingCourses' && (
         <TrainingCoursesDialog data={data} onClose={() => setDialog(undefined)} onSaved={toast} />
+      )}
+      {dialog?.kind === 'licenseTypes' && (
+        <LicenseTypesDialog data={data} onClose={() => setDialog(undefined)} onSaved={toast} />
       )}
       {dialog?.kind === 'teamSkill' && (
         <TeamSkillDialog

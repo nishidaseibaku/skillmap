@@ -63,11 +63,13 @@ export function LicensesPage({
   data,
   onAddLicense,
   onEditLicense,
+  onManageLicenseTypes,
 }: {
   data: Dataset
   onAddLicense: (personId: string) => void
   /** 修正ダイアログ(取り消しもそこから行う) */
   onEditLicense: (personId: string, licenseId: string) => void
+  onManageLicenseTypes: () => void
 }) {
   const [filter, setFilter] = useState<OrgFilter>('all')
   const [view, setView] = useState<LicenseView>('person')
@@ -92,6 +94,9 @@ export function LicensesPage({
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <OrgFilterSelect data={data} value={filter} onChange={setFilter} />
+          <button type="button" className="btn" onClick={onManageLicenseTypes}>
+            資格を管理
+          </button>
         </div>
       </header>
 

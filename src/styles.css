@@ -371,6 +371,9 @@ tr.inactive td { color: var(--muted); }
 .course-list .course-name small { display: block; margin-left: 0; font-weight: 400; color: var(--muted); }
 /* 研修を管理は広めに */
 .dialog.wide:has(.course-list) { width: min(820px, calc(100vw - 24px)); }
+/* 資格を管理: 一覧にない資格名 */
+.unlisted-licenses { margin-top: 16px; }
+.unlisted-licenses h3 { font-size: 14px; margin: 0 0 4px; }
 /* 推奨研修の進捗表 */
 .training-summary { margin: 0 0 16px; }
 .training-summary h2 { font-size: 15px; margin: 0 0 8px; }

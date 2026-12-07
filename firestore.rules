@@ -10,7 +10,7 @@ service cloud.firestore {
       return c in [
         'persons', 'departments', 'orgs', 'assignments', 'skills', 'skillVersions',
         'requirements', 'assessments', 'personLicenses', 'trainings', 'trainingCourses',
-        'skillTabs'
+        'skillTabs', 'licenseTypes'
       ];
     }
 

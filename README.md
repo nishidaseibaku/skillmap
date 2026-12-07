@@ -1,7 +1,7 @@
 # スキルマップ
 
 個人が持つ能力を「人」に紐づけて管理し、チームごとの適正人数に対する充足状況をマトリクスで確認するWebアプリ。
-人財育成・配置管理システムの MVP（v0.20）。
+人財育成・配置管理システムの MVP（v0.21）。
 
 ## 公開URL
 
@@ -65,7 +65,7 @@ graph TB
 
     subgraph FIREBASE["Firebase (skill-map-27189)"]
         HOST["Hosting"]
-        FS[("Cloud Firestore<br/>persons / departments / orgs / assignments / skills / skillVersions<br/>requirements / assessments / personLicenses / trainings / trainingCourses / skillTabs")]
+        FS[("Cloud Firestore<br/>persons / departments / orgs / assignments / skills / skillVersions<br/>requirements / assessments / personLicenses / trainings / trainingCourses / skillTabs / licenseTypes")]
         ST[("Cloud Storage<br/>certificates/ ※未有効")]
         RULES["Security Rules<br/>追記専用・削除禁止"]
     end
@@ -128,6 +128,7 @@ firebase deploy --only hosting,firestore:rules --project skill-map-27189
 
 | 版 | 日付 | 内容 |
 |----|------|------|
+| v0.21 | 2026-12-07 | 資格画面に「資格を管理」を追加。資格マスタ（`licenseTypes` コレクション。Firestore ルールに追加）で資格名を追加・並べ替え・削除（無効化）できる。まだ誰も持っていない資格名も先に登録でき、資格の登録時の入力候補に出る（`licenseNameOptions`）。社員に登録済みでマスタに無い資格名は「一覧にない資格名」として出し、「一覧に加える」でそろえられる。「資格ごと」の表示はマスタの並び順（`src/LicenseTypesDialog.tsx`） |
 | v0.20 | 2026-12-07 | 研修画面に「推奨研修の進捗」表を追加（推奨受講時期を設定した研修＝SA・SC・SGA などと合計。今月・来月の受講予定者、今期受講対象者＝勤続年数が推奨時期に入っている人、今期受講済＝そのうち修了、進捗率。所属の絞り込みに合わせて集計。`trainingSummary`）。「研修を管理」の画面を広げて見やすくした。推奨受講時期の「始め」から「終わり」へ移るときに途中の値で保存され、続けて入れた値が消える不具合を修正（2つの欄の外へ移ったとき・Enter で保存） |
 | v0.19 | 2026-12-04 | 研修受講の取り消しを追加（受講がキャンセルになった場合）。研修画面のマスから開く修正画面に「この受講を取り消す」ボタン（確認あり）を追加。開始日を空欄にして保存しても取り消しになる。取り消した記録は無効にするだけで物理削除しない（`cancelRecord`）。マスは未受講に戻る |
 | v0.18.3 | 2026-12-04 | 研修画面の色分けを変更: 推奨受講時期の中で未修了のマスは薄い黄色、推奨時期を過ぎても受講していない（記録なし）マスは薄い赤（`trainingCellAlert`）。凡例に2色を追加 |

@@ -3,6 +3,7 @@ import type {
   Assignment,
   Department,
   Level,
+  LicenseType,
   Org,
   Person,
   PersonLicense,
@@ -28,6 +29,7 @@ export interface Dataset {
   trainings: Training[]
   trainingCourses: TrainingCourse[]
   skillTabs: SkillTab[]
+  licenseTypes: LicenseType[]
 }
 
 /** 同一人物×スキルの最新の評価 */
@@ -802,6 +804,26 @@ export interface LicenseHolders {
 }
 
 /** 資格ごとの保有者(資格画面の「資格ごと」表示)。資格は名称順 */
+/** 資格マスタ(有効なもの)を並び順で */
+export function sortedLicenseTypes(types: LicenseType[]): LicenseType[] {
+  return types
+    .filter((t) => t.isActive)
+    .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.name.localeCompare(b.name, 'ja'))
+}
+
+/** 登録済みの資格・免許のうち、資格マスタに無い名称(名称順) */
+export function unlistedLicenseNames(data: Dataset): string[] {
+  const listed = new Set(data.licenseTypes.filter((t) => t.isActive).map((t) => t.name))
+  return [...new Set(data.personLicenses.filter((l) => l.isActive && !listed.has(l.name)).map((l) => l.name))].sort((a, b) =>
+    a.localeCompare(b, 'ja'),
+  )
+}
+
+/** 資格名の入力候補。資格マスタの順のあとに、マスタに無い登録済みの名称 */
+export function licenseNameOptions(data: Dataset): string[] {
+  return [...sortedLicenseTypes(data.licenseTypes).map((t) => t.name), ...unlistedLicenseNames(data)]
+}
+
 export function licensesByName(data: Dataset, filter: OrgFilter, todayIso: string): LicenseHolders[] {
   const byName = new Map<string, RecordRow<PersonLicense>[]>()
   for (const row of recordRows(data, data.personLicenses, filter)) {
@@ -809,8 +831,10 @@ export function licensesByName(data: Dataset, filter: OrgFilter, todayIso: strin
     list.push(row)
     byName.set(row.record.name, list)
   }
+  // 資格マスタの並び順。マスタに無い名称はその後に名称順
+  const rank = new Map(sortedLicenseTypes(data.licenseTypes).map((t, i) => [t.name, i]))
   return [...byName]
-    .sort(([a], [b]) => a.localeCompare(b, 'ja'))
+    .sort(([a], [b]) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity) || a.localeCompare(b, 'ja'))
     .map(([name, holders]) => ({
       name,
       holders: holders.sort(

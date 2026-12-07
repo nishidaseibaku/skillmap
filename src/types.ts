@@ -127,6 +127,16 @@ export interface PersonLicense {
   createdAt: number
 }
 
+/** 資格マスタ。資格名の選択肢。削除は物理削除せず isActive=false にする */
+export interface LicenseType {
+  id: string
+  name: string
+  isActive: boolean
+  createdAt: number
+  /** 資格画面「資格ごと」の並び順(小さいほど上)。未設定は末尾に名称順 */
+  order?: number
+}
+
 /** 旧形式(v0.9)の研修記録で手入力していた修了状況。v0.10 以降は期間から自動判定する */
 export type Completion = '修了' | '受講中' | '未修了'
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -41,6 +41,7 @@ const base = (): Dataset => ({
   personLicenses: [],
   trainings: [],
   trainingCourses: [],
+  licenseTypes: [],
   skillTabs: [],
 })
 
@@ -605,5 +606,39 @@ describe('licensesByName', () => {
       ['QC検定', ['y1']],
       ['フォークリフト', ['x2', 'x1']],
     ])
+  })
+})
+
+describe('資格マスタ', () => {
+  const withTypes = () => {
+    const d = base()
+    d.licenseTypes = [
+      { id: 't1', name: 'フォークリフト', isActive: true, createdAt: 1, order: 1 },
+      { id: 't2', name: '危険物乙4', isActive: true, createdAt: 2, order: 2 },
+      { id: 't3', name: '削除済み', isActive: false, createdAt: 3, order: 0 },
+    ]
+    d.personLicenses = [
+      license({ id: 'x1', personId: 'p1', name: 'フォークリフト' }),
+      license({ id: 'y1', personId: 'p1', name: 'QC検定' }),
+      license({ id: 'z1', personId: 'p2', name: '危険物乙4' }),
+      license({ id: 'c1', personId: 'p2', name: '取り消し済み', isActive: false }),
+    ]
+    return d
+  }
+  it('候補はマスタの並び順(まだ誰も持っていない資格も含む)のあとに、マスタに無い登録済みの名称', () => {
+    const d = withTypes()
+    d.licenseTypes.push({ id: 't4', name: '未保有の資格', isActive: true, createdAt: 4, order: 3 })
+    expect(licenseNameOptions(d)).toEqual(['フォークリフト', '危険物乙4', '未保有の資格', 'QC検定'])
+    expect(unlistedLicenseNames(d)).toEqual(['QC検定'])
+  })
+  it('資格ごとの表示はマスタの並び順、マスタに無いものは後ろ', () => {
+    expect(licensesByName(withTypes(), 'all', '2026-10-15').map((i) => i.name)).toEqual([
+      'フォークリフト',
+      '危険物乙4',
+      'QC検定',
+    ])
+  })
+  it('無効化した資格は並び順・候補に使わない', () => {
+    expect(sortedLicenseTypes(withTypes().licenseTypes).map((t) => t.id)).toEqual(['t1', 't2'])
   })
 })

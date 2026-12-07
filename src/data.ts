@@ -27,6 +27,7 @@ const NAMES = [
   'trainings',
   'trainingCourses',
   'skillTabs',
+  'licenseTypes',
 ] as const
 
 const empty = (): Dataset => ({
@@ -42,6 +43,7 @@ const empty = (): Dataset => ({
   trainings: [],
   trainingCourses: [],
   skillTabs: [],
+  licenseTypes: [],
 })
 
 export type LoadState =
@@ -406,6 +408,28 @@ export async function setYearsOfService(personId: string, years: number | null):
 
 export async function removeTrainingCourse(id: string): Promise<void> {
   await updateDoc(doc(db, 'trainingCourses', id), { isActive: false })
+}
+
+// ---- 資格マスタ(資格名の選択肢) ----
+// 研修マスタと同じく、削除は無効化。同じ名前を追加し直したときは、無効化したものを戻す。
+
+export async function addLicenseType(name: string, existingInactiveId?: string): Promise<void> {
+  if (existingInactiveId) {
+    await updateDoc(doc(db, 'licenseTypes', existingInactiveId), { isActive: true, order: Date.now() })
+  } else {
+    await addDoc(collection(db, 'licenseTypes'), { name, isActive: true, createdAt: Date.now(), order: Date.now() })
+  }
+}
+
+/** 資格の並び順を保存する(渡した順に 1, 2, 3…) */
+export async function reorderLicenseTypes(orderedIds: string[]): Promise<void> {
+  const batch = writeBatch(db)
+  orderedIds.forEach((id, i) => batch.update(doc(db, 'licenseTypes', id), { order: i + 1 }))
+  await batch.commit()
+}
+
+export async function removeLicenseType(id: string): Promise<void> {
+  await updateDoc(doc(db, 'licenseTypes', id), { isActive: false })
 }
 
 export async function cancelRecord(kind: 'personLicenses' | 'trainings', id: string): Promise<void> {
