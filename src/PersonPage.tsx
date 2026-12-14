@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   currentAssignment,
   expiryState,
@@ -381,6 +381,18 @@ function Fold({
     writeFold(id, v)
   }
   const bodyId = `fold-${id}`
+  const bodyRef = useRef<HTMLDivElement>(null)
+  // 開いたとき・中身が変わったときに、一覧を10件分の高さに収める
+  useLayoutEffect(() => {
+    if (open && bodyRef.current) limitRows(bodyRef.current)
+  })
+  // 画面幅が変わると行の折り返しで高さが変わるので測り直す
+  useEffect(() => {
+    if (!open) return
+    const onResize = () => bodyRef.current && limitRows(bodyRef.current)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [open])
   return (
     <section className={open ? 'fold open' : 'fold'} aria-labelledby={`${bodyId}-title`}>
       <div className="fold-head">
@@ -396,7 +408,7 @@ function Fold({
         {badges}
         {action && <span className="fold-action">{action}</span>}
       </div>
-      <div id={bodyId} className="fold-body" hidden={!open}>
+      <div id={bodyId} className="fold-body" hidden={!open} ref={bodyRef}>
         {children}
       </div>
     </section>
@@ -410,6 +422,27 @@ function useFoldEvent(setOpen: (open: boolean) => void) {
     window.addEventListener(FOLD_EVENT, listener)
     return () => window.removeEventListener(FOLD_EVENT, listener)
   }, [setOpen])
+}
+
+/** 一度に見せる件数。これを超える分は項目の中でスクロールして見る */
+const VISIBLE_ROWS = 10
+
+/**
+ * 項目の中の一覧(表・所属履歴)を、VISIBLE_ROWS 件ちょうどの高さに収めてスクロールできるようにする。
+ * 行の高さは内容で変わるので、11件目の行の位置を測って高さを決める。見出し行は固定(sticky)なので残る
+ */
+function limitRows(body: HTMLElement) {
+  for (const box of body.querySelectorAll<HTMLElement>(':scope > .table-wrap, :scope > .timeline')) {
+    const rows = box.querySelectorAll<HTMLElement>(':scope > table > tbody > tr, :scope > li')
+    if (rows.length <= VISIBLE_ROWS) {
+      box.style.maxHeight = ''
+      box.classList.remove('fold-scroll')
+      continue
+    }
+    const top = box.getBoundingClientRect().top - box.scrollTop
+    box.style.maxHeight = `${Math.ceil(rows[VISIBLE_ROWS].getBoundingClientRect().top - top)}px`
+    box.classList.add('fold-scroll')
+  }
 }
 
 /** すべての項目を開く・閉じる */

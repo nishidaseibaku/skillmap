@@ -318,6 +318,9 @@ tr.inactive td { color: var(--muted); }
 .fold.open .fold-icon { transform: rotate(90deg); }
 .fold-count { font-size: 12px; font-weight: 400; color: var(--muted); }
 .fold-body { padding: 0 12px 12px; }
+/* 10件を超える一覧は項目の中でスクロール(高さは limitRows が10件分に合わせる) */
+.fold-scroll { overflow-y: auto; }
+.fold-scroll thead th { z-index: 1; }
 .fold-body > .table-wrap:first-child, .fold-body > .empty:first-child { margin-top: 0; }
 .section-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .section-head h2 { margin: 0; }
