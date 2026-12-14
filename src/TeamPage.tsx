@@ -17,7 +17,7 @@ import {
   teamTabs,
   type Dataset,
 } from './calc'
-import { reorderRequirements, setSkillCore, touchOrgs } from './data'
+import { reorderRequirements, setSkillCore, setSkillFoodSafety, touchOrgs } from './data'
 import { personHref } from './router'
 import type { Skill } from './types'
 import { LevelBadge, StatCards, Unrated } from './ui'
@@ -75,7 +75,7 @@ export function TeamPage({
   // 並び替えは同じまとまり(タブ)の中だけ。別のタブへ移すときはスキルの編集画面でタブを選ぶ
   const groupOf = new Map(groups.flatMap((g, gi) => g.rows.map((r) => [r.requirement.id, gi] as const)))
   const sameGroup = (a: string, b: string) => groupOf.get(a) === groupOf.get(b)
-  const columnCount = 7 + members.length
+  const columnCount = 8 + members.length
 
   // 並び順はチーム全体で1つ。タブで絞り込んでいても、全体の並びの中で動かして保存する
   function persist(next: string[]) {
@@ -88,13 +88,32 @@ export function TeamPage({
   }
 
   async function toggleCore(skill: Skill, important: boolean) {
+    await saveFlag(
+      skill,
+      () => setSkillCore(skill, important),
+      important ? `「${skill.name}」をコアスキルにしました` : `「${skill.name}」をコアスキルから外しました`,
+      'コアスキル',
+    )
+  }
+
+  async function toggleFoodSafety(skill: Skill, foodSafety: boolean) {
+    await saveFlag(
+      skill,
+      () => setSkillFoodSafety(skill, foodSafety),
+      foodSafety ? `「${skill.name}」を CCP/O-PRP に関連する業務にしました` : `「${skill.name}」を CCP/O-PRP から外しました`,
+      'CCP/O-PRP',
+    )
+  }
+
+  /** コア・CCP/O-PRP のチェックを保存する。保存中はそのスキルのチェックを押せなくする */
+  async function saveFlag(skill: Skill, action: () => Promise<number>, message: string, label: string) {
     setSavingCore((s) => new Set(s).add(skill.id))
     try {
-      await setSkillCore(skill, important)
+      await action()
       await touchOrgs([orgId])
-      onToast(important ? `「${skill.name}」をコアスキルにしました` : `「${skill.name}」をコアスキルから外しました`)
+      onToast(message)
     } catch (err) {
-      onToast(`コアスキルの設定を保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
+      onToast(`${label}の設定を保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
     } finally {
       setSavingCore((s) => {
         const next = new Set(s)
@@ -234,6 +253,11 @@ export function TeamPage({
                     <th className="sticky-col core-col" scope="col" title="チェックするとコアスキルになります">
                       コア
                     </th>
+                    <th className="sticky-col fs-col" scope="col" title="CCP・O-PRP に関連する業務にチェックします">
+                      CCP/
+                      <br />
+                      O-PRP
+                    </th>
                     <th className="sticky-col skill-col" scope="col">
                       スキル
                     </th>
@@ -325,6 +349,21 @@ export function TeamPage({
                                 : 'チェックするとコアスキルになります'
                             }
                             onChange={(e) => toggleCore(r.skill, e.target.checked)}
+                          />
+                        </td>
+                        <td className="sticky-col fs-col">
+                          <input
+                            type="checkbox"
+                            className="core-check"
+                            checked={r.skill.foodSafety ?? false}
+                            disabled={savingCore.has(r.skill.id)}
+                            aria-label={`${r.skill.name}を CCP/O-PRP に関連する業務にする`}
+                            title={
+                              shared
+                                ? 'このスキルは他のチームでも使われています。CCP/O-PRP の設定は全チーム共通です'
+                                : 'CCP・O-PRP に関連する業務にチェックします'
+                            }
+                            onChange={(e) => toggleFoodSafety(r.skill, e.target.checked)}
                           />
                         </td>
                         {span > 0 && (

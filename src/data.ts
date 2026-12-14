@@ -145,6 +145,8 @@ export interface SkillInput {
   workContent: string
   criteria: string
   important: boolean
+  /** CCP・O-PRP に関連する業務 */
+  foodSafety: boolean
 }
 
 // スキルの管理は各チームのスキル一覧画面で行う。
@@ -197,7 +199,8 @@ export async function updateSkillAndRequirement(args: {
     current.name !== skill.name ||
     (current.workContent ?? '') !== skill.workContent ||
     current.criteria !== skill.criteria ||
-    current.important !== skill.important
+    current.important !== skill.important ||
+    (current.foodSafety ?? false) !== skill.foodSafety
   const batch = writeBatch(db)
   let version: number | undefined
   if (changed) {
@@ -220,6 +223,17 @@ export async function updateSkillAndRequirement(args: {
 
 /** コアスキルの指定だけを切り替える。内容の変更なので、ほかの変更と同じく新しい版を追記する。戻り値は新しい版番号 */
 export async function setSkillCore(current: Skill, important: boolean): Promise<number> {
+  return setSkillFlags(current, { important })
+}
+
+/** CCP・O-PRP の区分けだけを切り替える。コアと同じく新しい版を追記する */
+export async function setSkillFoodSafety(current: Skill, foodSafety: boolean): Promise<number> {
+  return setSkillFlags(current, { foodSafety })
+}
+
+async function setSkillFlags(current: Skill, flags: { important?: boolean; foodSafety?: boolean }): Promise<number> {
+  const important = flags.important ?? current.important
+  const foodSafety = flags.foodSafety ?? current.foodSafety ?? false
   const version = current.version + 1
   const batch = writeBatch(db)
   batch.set(doc(collection(db, 'skillVersions')), {
@@ -229,9 +243,10 @@ export async function setSkillCore(current: Skill, important: boolean): Promise<
     workContent: current.workContent ?? '',
     criteria: current.criteria,
     important,
+    foodSafety,
     createdAt: Date.now(),
   })
-  batch.update(doc(db, 'skills', current.id), { important, version })
+  batch.update(doc(db, 'skills', current.id), { important, foodSafety, version })
   await batch.commit()
   return version
 }

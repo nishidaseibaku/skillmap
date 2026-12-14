@@ -177,6 +177,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 }
 .tag-draft { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
 .tag-official { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.tag-fs { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
 .tag-important { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
 /* progress */
@@ -275,7 +276,9 @@ tr.inactive td { color: var(--muted); }
 .core-col { width: 52px; min-width: 52px; text-align: center; }
 .matrix .handle-col { left: 0; width: 28px; min-width: 28px; padding: 0; text-align: center; }
 .matrix .core-col { left: 28px; }
-.matrix .skill-col { left: 80px; }
+.fs-col { width: 64px; min-width: 64px; text-align: center; font-size: 11px; line-height: 1.2; }
+.matrix .fs-col { left: 80px; }
+.matrix .skill-col { left: 144px; }
 .core-mark { font-weight: 700; color: var(--accent); }
 .link-btn {
   background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--accent);

@@ -51,8 +51,10 @@ export interface Skill {
   criteria: string
   /** 重要スキル。習得者が1名以下だと属人化として警告する */
   important: boolean
+  /** CCP・O-PRP に関連する業務。区分けの表示だけで、集計には使わない。v0.23 より前のスキルには無い */
+  foodSafety?: boolean
   isActive: boolean
-  /** 現在の版番号。内容(名称・作業内容・基準・コア)を変更するたびに +1 する */
+  /** 現在の版番号。内容(名称・作業内容・基準・コア・CCP/O-PRP)を変更するたびに +1 する */
   version: number
 }
 
@@ -65,6 +67,7 @@ export interface SkillVersion {
   workContent?: string
   criteria: string
   important: boolean
+  foodSafety?: boolean
   createdAt: number
 }
 

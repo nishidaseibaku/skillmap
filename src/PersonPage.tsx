@@ -495,6 +495,7 @@ function SkillTable({
               <td>
                 {r.skill.name}
                 {r.skill.important && <span className="tag tag-important">コア</span>}
+                {r.skill.foodSafety && <span className="tag tag-fs">CCP/O-PRP</span>}
               </td>
               <td className="criteria-cell">{r.skill.workContent}</td>
               <td className="criteria-cell">{r.skill.criteria}</td>

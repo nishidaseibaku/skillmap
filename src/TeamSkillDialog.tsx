@@ -37,6 +37,7 @@ export function TeamSkillDialog({
   const [workContent, setWorkContent] = useState(skill?.workContent ?? '')
   const [criteria, setCriteria] = useState(skill?.criteria ?? '')
   const [important, setImportant] = useState(skill?.important ?? false)
+  const [foodSafety, setFoodSafety] = useState(skill?.foodSafety ?? false)
   const [count, setCount] = useState(String(requirement?.requiredCount ?? 1))
   const tabs = teamTabs(data, orgId)
   const [tabId, setTabId] = useState<string>(() => {
@@ -88,7 +89,7 @@ export function TeamSkillDialog({
     e.preventDefault()
     setTouched(true)
     if (invalid || saving) return
-    const input = { name: name.trim(), workContent: workContent.trim(), criteria: criteria.trim(), important }
+    const input = { name: name.trim(), workContent: workContent.trim(), criteria: criteria.trim(), important, foodSafety }
     const tab = tabId || null
     if (editing) {
       return runWith(async () => {
@@ -135,6 +136,10 @@ export function TeamSkillDialog({
               <input type="checkbox" checked={important} onChange={(e) => setImportant(e.target.checked)} />
               コアスキル
             </label>
+            <label className="check">
+              <input type="checkbox" checked={foodSafety} onChange={(e) => setFoodSafety(e.target.checked)} />
+              CCP/O-PRP に関連する業務
+            </label>
             {editing && versions.length > 0 && (
               <details className="history">
                 <summary>
@@ -148,6 +153,7 @@ export function TeamSkillDialog({
                       <div className="basis">
                         {v.name}
                         {v.important ? '（コア）' : ''}
+                        {v.foodSafety ? '（CCP/O-PRP）' : ''}
                       </div>
                       {v.workContent && <div className="basis">作業内容: {v.workContent}</div>}
                       {v.criteria && <div className="basis">基準: {v.criteria}</div>}
