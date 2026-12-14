@@ -162,8 +162,16 @@ export function TeamPage({
 
       {allRows.length > 0 && (
         <div className="team-stats">
-          <StatCards stats={teamStats(allRows)} />
-          {members.length > 0 && <MemberCoreRates items={memberCoreRates(data, allRows, members)} />}
+          <section className="stats-group" aria-labelledby="stats-team-title">
+            <h2 id="stats-team-title" className="stats-group-title">チーム</h2>
+            <StatCards stats={teamStats(allRows)} />
+          </section>
+          {members.length > 0 && (
+            <section className="stats-group" aria-labelledby="stats-member-title">
+              <h2 id="stats-member-title" className="stats-group-title">個人のコアスキル習得率</h2>
+              <MemberCoreRates items={memberCoreRates(data, allRows, members)} />
+            </section>
+          )}
         </div>
       )}
 
@@ -389,13 +397,13 @@ function formatDateTime(ms: number): string {
 
 /**
  * メンバーごとのコアスキル習得率。チーム全体(all)のコアスキルで計算する。
- * 1人1つの小さな枠にして、チームの充足率の右に2段で並べる(最大14名程度 → 1段7名)
+ * 1人1つの小さな枠にして、チームの充足率の右(別枠)に2段で並べる(最大14名程度 → 1段7名)
  */
 function MemberCoreRates({ items }: { items: ReturnType<typeof memberCoreRates> }) {
   return (
     <ul
       className="member-rates"
-      aria-label="個人のコアスキル習得率"
+      aria-labelledby="stats-member-title"
       style={{ gridTemplateColumns: `repeat(${Math.ceil(items.length / 2)}, 112px)` }}
     >
       {items.map((m) => (
