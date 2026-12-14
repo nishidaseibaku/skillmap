@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   currentAssignment,
   expiryState,
@@ -78,6 +78,9 @@ export function PersonPage({
     }
   }
 
+  const expiredLicenses = licenses.filter((l) => expiryState(l.expiresOn, todayIso) === 'expired').length
+  const soonLicenses = licenses.filter((l) => expiryState(l.expiresOn, todayIso) === 'soon').length
+
   const shownIds = new Set([...view.required, ...view.retained].map((r) => r.skill.id))
   const otherSkills = data.skills.filter((s) => s.isActive && !shownIds.has(s.id))
 
@@ -110,17 +113,17 @@ export function PersonPage({
         </div>
       </header>
 
-      <section aria-labelledby="req-title">
-        <h2 id="req-title">現所属の要求スキル</h2>
+      <FoldBar />
+
+      <Fold id="req" title="現所属の要求スキル" count={view.required.length} defaultOpen>
         {view.required.length === 0 ? (
           <p className="empty">現所属に要求スキルが登録されていません。</p>
         ) : (
           <SkillTable rows={view.required} personId={personId} onEvaluate={onEvaluate} showRequirement />
         )}
-      </section>
+      </Fold>
 
-      <section aria-labelledby="ret-title">
-        <h2 id="ret-title">現所属外で保持しているスキル</h2>
+      <Fold id="ret" title="現所属外で保持しているスキル" count={view.retained.length}>
         {view.retained.length === 0 ? (
           <p className="empty">該当するスキルはありません。</p>
         ) : (
@@ -150,15 +153,24 @@ export function PersonPage({
             </button>
           </div>
         )}
-      </section>
+      </Fold>
 
-      <section aria-labelledby="lic-title">
-        <div className="section-head">
-          <h2 id="lic-title">資格・免許</h2>
+      <Fold
+        id="lic"
+        title="資格・免許"
+        count={licenses.length}
+        badges={
+          <>
+            {expiredLicenses > 0 && <span className="tag tag-expired">期限切れ {expiredLicenses}</span>}
+            {soonLicenses > 0 && <span className="tag tag-draft">まもなく期限 {soonLicenses}</span>}
+          </>
+        }
+        action={
           <button type="button" className="btn small" onClick={() => onAddRecord('license')}>
             登録
           </button>
-        </div>
+        }
+      >
         {licenses.length === 0 ? (
           <p className="empty">登録された資格・免許はありません。</p>
         ) : (
@@ -204,15 +216,18 @@ export function PersonPage({
             </table>
           </div>
         )}
-      </section>
+      </Fold>
 
-      <section aria-labelledby="trn-title">
-        <div className="section-head">
-          <h2 id="trn-title">研修受講履歴</h2>
+      <Fold
+        id="trn"
+        title="研修受講履歴"
+        count={trainings.length}
+        action={
           <button type="button" className="btn small" onClick={() => onAddRecord('training')}>
             登録
           </button>
-        </div>
+        }
+      >
         {trainings.length === 0 ? (
           <p className="empty">登録された研修受講履歴はありません。</p>
         ) : (
@@ -260,10 +275,9 @@ export function PersonPage({
             </table>
           </div>
         )}
-      </section>
+      </Fold>
 
-      <section aria-labelledby="hist-title">
-        <h2 id="hist-title">評価履歴</h2>
+      <Fold id="hist" title="評価履歴" count={history.length}>
         {history.length === 0 ? (
           <p className="empty">まだ評価がありません。</p>
         ) : (
@@ -298,10 +312,9 @@ export function PersonPage({
             </table>
           </div>
         )}
-      </section>
+      </Fold>
 
-      <section aria-labelledby="asg-title">
-        <h2 id="asg-title">所属履歴</h2>
+      <Fold id="asg" title="所属履歴" count={assignments.length}>
         <ul className="timeline">
           {assignments.map((a) => (
             <li key={a.id}>
@@ -313,8 +326,107 @@ export function PersonPage({
             </li>
           ))}
         </ul>
-      </section>
+      </Fold>
     </>
+  )
+}
+
+// ---- 折り畳み ----
+// 開閉の状態は項目ごとにブラウザへ覚えておき、別の人のページを開いても同じ開き方にする。
+
+const FOLD_IDS = ['req', 'ret', 'lic', 'trn', 'hist', 'asg'] as const
+const FOLD_EVENT = 'person-fold-change'
+const foldKey = (id: string) => `person-fold:${id}`
+
+function readFold(id: string, defaultOpen: boolean): boolean {
+  try {
+    const v = localStorage.getItem(foldKey(id))
+    return v === null ? defaultOpen : v === '1'
+  } catch {
+    return defaultOpen
+  }
+}
+
+function writeFold(id: string, open: boolean) {
+  try {
+    localStorage.setItem(foldKey(id), open ? '1' : '0')
+  } catch {
+    // 保存できなくても開閉はできる
+  }
+}
+
+/** 見出しを押すと開閉する項目。閉じていても件数と注意(期限切れなど)は見出しに出す */
+function Fold({
+  id,
+  title,
+  count,
+  badges,
+  action,
+  defaultOpen = false,
+  children,
+}: {
+  id: (typeof FOLD_IDS)[number]
+  title: string
+  count: number
+  badges?: ReactNode
+  action?: ReactNode
+  defaultOpen?: boolean
+  children: ReactNode
+}) {
+  const [open, setOpenState] = useState(() => readFold(id, defaultOpen))
+  // 「すべて開く・閉じる」からの指示を受ける
+  useFoldEvent(setOpenState)
+  const setOpen = (v: boolean) => {
+    setOpenState(v)
+    writeFold(id, v)
+  }
+  const bodyId = `fold-${id}`
+  return (
+    <section className={open ? 'fold open' : 'fold'} aria-labelledby={`${bodyId}-title`}>
+      <div className="fold-head">
+        <h2 id={`${bodyId}-title`}>
+          <button type="button" className="fold-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
+            <span className="fold-icon" aria-hidden="true">
+              ▶
+            </span>
+            {title}
+            <span className="fold-count">{count}件</span>
+          </button>
+        </h2>
+        {badges}
+        {action && <span className="fold-action">{action}</span>}
+      </div>
+      <div id={bodyId} className="fold-body" hidden={!open}>
+        {children}
+      </div>
+    </section>
+  )
+}
+
+/** 「すべて開く・閉じる」を受け取る。setOpen は useState のセッター(変わらない関数)を渡す */
+function useFoldEvent(setOpen: (open: boolean) => void) {
+  useEffect(() => {
+    const listener = (e: Event) => setOpen((e as CustomEvent<boolean>).detail)
+    window.addEventListener(FOLD_EVENT, listener)
+    return () => window.removeEventListener(FOLD_EVENT, listener)
+  }, [setOpen])
+}
+
+/** すべての項目を開く・閉じる */
+function FoldBar() {
+  const setAll = (open: boolean) => {
+    FOLD_IDS.forEach((id) => writeFold(id, open))
+    window.dispatchEvent(new CustomEvent(FOLD_EVENT, { detail: open }))
+  }
+  return (
+    <div className="fold-bar">
+      <button type="button" className="btn small" onClick={() => setAll(true)}>
+        すべて開く
+      </button>
+      <button type="button" className="btn small" onClick={() => setAll(false)}>
+        すべて閉じる
+      </button>
+    </div>
   )
 }
 
