@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "lint": "oxlint",
     "test": "vitest run",
-    "emulators": "firebase emulators:start --only firestore,storage --project demo-skill-map",
+    "emulators": "firebase emulators:start --only firestore,storage,auth --project demo-skill-map",
     "seed": "node scripts/seed.mjs",
     "start": "node scripts/start-local.mjs"
   },

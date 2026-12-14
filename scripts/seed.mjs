@@ -53,7 +53,9 @@ if (PROD) {
   }
   app = initializeApp({ projectId: PROJECT, apiKey: 'demo' })
   db = getFirestore(app)
-  connectFirestoreEmulator(db, HOST, PORT)
+  connectFirestoreEmulator(db, HOST, PORT, {
+    mockUserToken: { sub: 'seed', firebase: { sign_in_provider: 'microsoft.com' } },
+  })
 }
 
 const put = (col, id, data) => setDoc(doc(db, col, id), data)

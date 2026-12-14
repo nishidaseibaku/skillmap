@@ -1,13 +1,13 @@
 # スキルマップ
 
 個人が持つ能力を「人」に紐づけて管理し、チームごとの適正人数に対する充足状況をマトリクスで確認するWebアプリ。
-人財育成・配置管理システムの MVP（v0.23）。
+人財育成・配置管理システム（v1.0）。
 
 ## 公開URL
 
 https://skill-map-27189.web.app
 
-> **注意（v0.9）**: 認証は未実装で、このアプリのコレクションは認証なしで読み書きできます。サンプルデータのみを入れてください。実データを扱う前に認証と権限（後述）を実装します。
+> **ログイン（v1.0）**: 社内の Microsoft 365 アカウントでログインした人だけが使えます（別ウィンドウ＝ポップアップ方式）。データの読み書きも Firestore ルールでログイン済みの人に限っています。ロール別の権限分けは未実装です。
 > Microsoft SSO・master-manager 連携を持つ旧版（v0.8）はタグ [`legacy-v0.8`](https://github.com/nishidaseibaku/skillmap/tree/legacy-v0.8) に残しています。
 
 ## 機能
@@ -17,6 +17,7 @@ https://skill-map-27189.web.app
 - **氏名の追加・編集**: チーム画面の「氏名を追加」で、氏名・社員番号（重複不可。0001 と 00001 のように先頭の0だけ違う番号も重複とみなす）・雇用区分を入れて、新しい人をそのチームに今日付けで配属。人財画面の「氏名を編集・削除」で氏名・社員番号・雇用区分の修正と削除（論理削除。現所属を今日付けで終え、各一覧から消える。評価などの記録は残る）
 - **スキル管理**（チーム画面内）: 行クリックで編集（スキル名・作業内容・基準・コア・タブ・適正人数）、追加（新しいスキルのみ）、チームから外す、適正人数、所属タブ、コア指定（マトリクスの「コア」列のチェックでも切り替え可。コアはスキル単位なので全チーム共通）、ドラッグ＆ドロップ（↑↓キーも可）で並び替え
 - **人財画面**: 現所属の達成状況、現所属外で保持しているスキル、評価履歴、所属履歴、異動、資格・免許、研修受講履歴、戻るボタン
+- **ログイン**: 社内の Microsoft 365 アカウントでログイン（Firebase Authentication の Microsoft プロバイダ、社内テナント限定、ポップアップ方式）。左メニューの下にログイン中の名前と「ログアウト」
 - **左メニュー**: 「スキルマップ」（配下にチーム一覧）「研修」「資格」の3項目
 - **研修画面**: 社員×研修のマトリクス（行=社員、列=研修）。マス目を押すとその社員・研修の受講登録（記録があれば期間の修正）がワンクリックで開く。受講状況は修了●／受講中◐／受講予定○／未受講— を記号と文字で表示し、列見出しに修了人数。所属ごとにまとめ（間に空行）、所属内は社員番号順。研修を受けていない在籍者も行に出す。氏名・社員番号の検索と所属の絞り込み。表内スクロールで見出し行と氏名列を固定
 - **研修マスタ**: 研修名の選択肢を「研修を管理」から追加・削除できる（削除は無効化で、受講記録は残る。記録が残っている研修は列として残る）
@@ -39,11 +40,12 @@ https://skill-map-27189.web.app
 | 区分 | 技術 |
 |------|------|
 | フロントエンド | React 18 + TypeScript + Vite |
-| データ | Cloud Firestore（Security Rules で追記専用・削除禁止を強制） |
+| 認証 | Firebase Authentication（Microsoft プロバイダ / Microsoft Entra ID、社内テナント限定、`signInWithPopup`） |
+| データ | Cloud Firestore（Security Rules でログイン必須・追記専用・削除禁止を強制） |
 | ファイル | Cloud Storage（証明書。本番では未有効） |
 | テスト | Vitest（集計・判定ロジック） |
 | Lint | oxlint |
-| ローカル開発 | Firebase Emulator Suite（Firestore / Storage） |
+| ローカル開発 | Firebase Emulator Suite（Firestore / Storage / Authentication） |
 | ホスティング | Firebase Hosting |
 | コード管理 | GitHub |
 | CI | GitHub Actions（PR・ブランチで lint / build のみ。デプロイは行わない） |
@@ -56,7 +58,7 @@ graph TB
     subgraph LOCAL["ローカル環境"]
         SRC["src/ (React + TypeScript)"]
         DIST["dist/ (ビルド成果物)"]
-        EMU["Firebase Emulator<br/>Firestore :8080 / Storage :9199"]
+        EMU["Firebase Emulator<br/>Firestore :8080 / Storage :9199 / Auth :9099"]
         SEED["scripts/seed.mjs<br/>サンプルデータ投入"]
         SRC -->|"npm run build (tsc + Vite)"| DIST
         SEED -->|"投入"| EMU
@@ -65,14 +67,17 @@ graph TB
 
     subgraph FIREBASE["Firebase (skill-map-27189)"]
         HOST["Hosting"]
+        AUTH["Authentication<br/>Microsoft プロバイダ"]
         FS[("Cloud Firestore<br/>persons / departments / orgs / assignments / skills / skillVersions<br/>requirements / assessments / personLicenses / trainings / trainingCourses / skillTabs / licenseTypes")]
         ST[("Cloud Storage<br/>certificates/ ※未有効")]
-        RULES["Security Rules<br/>追記専用・削除禁止"]
+        RULES["Security Rules<br/>ログイン必須・追記専用・削除禁止"]
     end
 
     DIST -->|"firebase deploy"| HOST
     HOST -->|"配信 (SPA)"| BROWSER["ブラウザ"]
-    BROWSER -->|"Firestore SDK"| FS
+    BROWSER -->|"ログイン (ポップアップ)"| AUTH
+    AUTH <-->|"OAuth (社内テナント)"| ENTRA["Microsoft Entra ID"]
+    BROWSER -->|"Firestore SDK (ID トークン付き)"| FS
     BROWSER -.->|"証明書"| ST
     RULES --- FS
 ```
@@ -103,6 +108,7 @@ npm start      # エミュレーター起動 → サンプルデータ投入 →
 
 個別に動かす場合: `npm run emulators` / `npm run seed`（データを全消去して再投入）/ `npm run dev`。
 `npm run dev` は常にエミュレーターへ接続します（実プロジェクトには接続しません）。
+ローカルでは「Microsoft アカウントでログイン」を押すと Auth エミュレーターの仮のログイン画面が開き、「Add new account」→「Auto-generate user information」→「Sign in with Microsoft.com」で架空のアカウントでログインできます（本物の Microsoft には接続しません）。
 
 テスト: `npm test`、Lint: `npm run lint`、型チェック: `npx tsc --noEmit`。
 
@@ -122,12 +128,13 @@ firebase deploy --only hosting,firestore:rules --project skill-map-27189
 
 ## 今後（未実装）
 
-認証（Microsoft サインイン、社内テナント限定）とロール別権限、資格マスタ・期限通知、教育計画、経営ダッシュボード、Excel移行、集計の Cloud Functions 化、適正人数の変更履歴。
+ロール別権限（閲覧のみ・チーム管理者など）、資格マスタ・期限通知、教育計画、経営ダッシュボード、Excel移行、集計の Cloud Functions 化、適正人数の変更履歴。
 
 ## バージョン履歴
 
 | 版 | 日付 | 内容 |
 |----|------|------|
+| v1.0 | 2026-12-14 | 社内の Microsoft 365 アカウントでのログインを追加（Firebase Authentication の Microsoft プロバイダ、社内テナント限定、ポップアップ方式。`src/auth.tsx`）。ログインしていないとログイン画面だけを出し、左メニューの下にログイン中の名前と「ログアウト」。Firestore ルールと Storage ルールを「Microsoft でログインした人だけ読み書きできる」に変更。ローカル開発に Auth エミュレーターを追加（サンプルデータの投入は仮のログイン情報で書き込む） |
 | v0.23 | 2026-12-14 | スキルに「CCP/O-PRP に関連する業務」の区分けを追加（`Skill.foodSafety`）。チーム画面の表でコアの右にチェック欄を出し、コアと同じく全チーム共通・変更は新しい版として記録（`setSkillFoodSafety`）。スキルの追加・編集画面と版の履歴、個人ページのスキル一覧（「CCP/O-PRP」タグ）にも表示。集計には使わない |
 | v0.22.1 | 2026-12-14 | 個人ページの折り畳み項目で、10件を超える一覧は10件分の高さに収め、項目の中でスクロールして見るようにした（見出し行は固定。行の高さに合わせて11件目の位置から高さを決める `limitRows`） |
 | v0.22 | 2026-12-14 | 個人ページの6項目（現所属の要求スキル・現所属外で保持しているスキル・資格・免許・研修受講履歴・評価履歴・所属履歴）を折り畳み式にした。見出しに件数（資格は期限切れ・まもなく期限の数も）を出し、閉じたままでも中身の量が分かる。開閉の状態はブラウザに覚え、「すべて開く／すべて閉じる」も付けた。初期表示は「現所属の要求スキル」だけ開く（`Fold`） |

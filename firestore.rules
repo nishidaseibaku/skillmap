@@ -1,7 +1,7 @@
 rules_version = '2';
 
-// MVP: 認証・ロール制御は未実装のため、このアプリのコレクションだけ読み書きを開放している。
-// 本番の実データを扱う前に要件定義書 §7 に沿って必ず差し替えること。
+// v1.0: 社内の Microsoft 365 アカウントでログインした人だけが読み書きできる(Firebase Auth の microsoft.com プロバイダ)。
+// テナントの制限は Entra ID のアプリ登録(シングルテナント)とログイン時の tenant 指定で行う。ロールによる権限分けは未実装。
 // 同じプロジェクトにある他のコレクション(departments / members / teams / meta など)には許可を与えない(既定で拒否)。
 // 設計原則(§4)のうち、物理削除の禁止と、評価・スキルの版の追記専用は今から強制する。
 service cloud.firestore {
@@ -14,11 +14,15 @@ service cloud.firestore {
       ];
     }
 
+    function signedIn() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'microsoft.com';
+    }
+
     match /{collection}/{doc} {
-      allow read: if isAppCollection(collection);
-      allow create: if isAppCollection(collection);
+      allow read: if signedIn() && isAppCollection(collection);
+      allow create: if signedIn() && isAppCollection(collection);
       // 評価(assessments)とスキルの版(skillVersions)は上書き不可
-      allow update: if isAppCollection(collection)
+      allow update: if signedIn() && isAppCollection(collection)
         && collection != 'assessments' && collection != 'skillVersions';
       allow delete: if false;
     }

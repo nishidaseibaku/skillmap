@@ -17,6 +17,8 @@ import { TrainingDialog } from './TrainingDialog'
 import { TrainingCoursesDialog } from './TrainingCoursesDialog'
 import { LicenseTypesDialog } from './LicenseTypesDialog'
 import { Toasts } from './ui'
+import { UserBar } from './auth'
+import type { User } from 'firebase/auth'
 
 type DialogState =
   | { kind: 'assess'; personId: string; skillId: string }
@@ -35,7 +37,7 @@ type DialogState =
   | { kind: 'structure' }
   | undefined
 
-export default function App() {
+export default function App({ user }: { user: User }) {
   const [retryKey, setRetryKey] = useState(0)
   const state = useDataset(retryKey)
   const route = useRoute()
@@ -63,10 +65,15 @@ export default function App() {
       <div className="center-screen" role="alert">
         <h1>データを読み込めませんでした</h1>
         <p className="muted">{state.message}</p>
-        <p className="muted">Firestore エミュレーターが起動しているか確認してください（npm run emulators）。</p>
+        <p className="muted">
+          {import.meta.env.DEV
+            ? 'Firestore エミュレーターが起動しているか確認してください（npm start）。'
+            : 'このアカウントでは表示する権限がない可能性があります。会社の Microsoft アカウントでログインし直してください。'}
+        </p>
         <button className="btn primary" onClick={() => setRetryKey((k) => k + 1)}>
           再読み込み
         </button>
+        <UserBar user={user} />
       </div>
     )
   }
@@ -183,6 +190,7 @@ export default function App() {
             </a>
           </li>
         </ul>
+        <UserBar user={user} />
       </nav>
 
       <main id="main" className="main">

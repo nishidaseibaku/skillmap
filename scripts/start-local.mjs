@@ -35,5 +35,6 @@ emulator.on('exit', () => process.exit(1))
 
 await waitPort(8080)
 await waitPort(9199)
+await waitPort(9099)
 await new Promise((resolve) => run('npm', ['run', 'seed']).on('exit', resolve))
 vite = run('npm', ['run', 'dev'])
