@@ -29,7 +29,7 @@ export function DashboardPage({ data }: { data: Dataset }) {
         <div className="dash-tiles">
           <Tile label="一人前比率" ratio={t.ichininmae} detail={`一人前パートナー ${t.ichininmae.num} / ${t.ichininmae.den}名`} />
           <Tile label="コア習得率" ratio={t.core} detail={`充足 ${t.core.num} / コア ${t.core.den}`} />
-          <Tile label="適正人数を満たす項目" ratio={t.items} detail="" />
+          <Tile label="適正人数を満たす項目" ratio={t.items} detail={`${t.items.num} / ${t.items.den} 項目`} />
           {t.trainings.map((tr) => (
             <Tile key={tr.name} label={`${tr.name} 受講率`} ratio={tr.ratio} detail={`修了 ${tr.ratio.num} / 対象 ${tr.ratio.den}名`} />
           ))}
@@ -126,7 +126,7 @@ function TeamRow({ row: r, trainingNames }: { row: TeamDashboardRow; trainingNam
         <RateCell ratio={r.core} detail={`${r.core.num} / ${r.core.den}`} empty="コアなし" />
       </td>
       <td>
-        <RateCell ratio={r.items} detail="" empty="項目なし" />
+        <RateCell ratio={r.items} detail={`${r.items.num} / ${r.items.den} 項目`} empty="項目なし" />
       </td>
       {trainingNames.map((n) => {
         const tr = r.trainings.find((x) => x.name === n)
