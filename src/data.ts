@@ -12,7 +12,7 @@ import {
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
 import type { Dataset } from './calc'
-import type { Assessment, Certificate, Frequency, Level, PartnerRank, Skill } from './types'
+import type { Assessment, Certificate, Frequency, Goal, Level, PartnerRank, Skill } from './types'
 
 const NAMES = [
   'persons',
@@ -28,6 +28,7 @@ const NAMES = [
   'trainingCourses',
   'skillTabs',
   'licenseTypes',
+  'goals',
 ] as const
 
 const empty = (): Dataset => ({
@@ -44,6 +45,7 @@ const empty = (): Dataset => ({
   trainingCourses: [],
   skillTabs: [],
   licenseTypes: [],
+  goals: [],
 })
 
 export type LoadState =
@@ -460,6 +462,24 @@ export async function reorderLicenseTypes(orderedIds: string[]): Promise<void> {
 
 export async function removeLicenseType(id: string): Promise<void> {
   await updateDoc(doc(db, 'licenseTypes', id), { isActive: false })
+}
+
+// ---- 人財育成の目標(KGI・KPI) ----
+// 削除は無効化(isActive=false)。
+
+export type GoalInput = Pick<Goal, 'kind' | 'orgId' | 'title' | 'metric' | 'target' | 'current' | 'unit' | 'dueDate'>
+
+export async function addGoal(input: GoalInput): Promise<void> {
+  const now = Date.now()
+  await addDoc(collection(db, 'goals'), { ...input, isActive: true, createdAt: now, updatedAt: now })
+}
+
+export async function updateGoal(id: string, input: GoalInput): Promise<void> {
+  await updateDoc(doc(db, 'goals', id), { ...input, updatedAt: Date.now() })
+}
+
+export async function removeGoal(id: string): Promise<void> {
+  await updateDoc(doc(db, 'goals', id), { isActive: false, updatedAt: Date.now() })
 }
 
 export async function cancelRecord(kind: 'personLicenses' | 'trainings', id: string): Promise<void> {

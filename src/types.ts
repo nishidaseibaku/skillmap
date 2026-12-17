@@ -198,3 +198,33 @@ export const LEVELS: { level: Level; short: string; description: string }[] = [
 ]
 
 export const levelShort = (l: Level) => LEVELS[l - 1].short
+
+/**
+ * 人財育成の目標(KGI・KPI)。orgId が null なら全体の目標、チームの id ならそのチームの KPI。
+ * metric が 'manual' なら現在値を手で入れる。それ以外はダッシュボードの数字(%)から自動で現在値を出す。
+ * 削除は物理削除せず isActive=false にする
+ */
+export interface Goal {
+  id: string
+  kind: GoalKind
+  orgId: string | null
+  title: string
+  metric: GoalMetric
+  /** 目標値。自動の指標では %(例: 80) */
+  target: number
+  /** 手入力の現在値。自動の指標では使わない */
+  current: number | null
+  /** 手入力のときの単位(例: 名、件、%)。自動の指標では % */
+  unit: string
+  /** 期限(YYYY-MM-DD)。任意 */
+  dueDate: string | null
+  isActive: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export type GoalKind = 'KGI' | 'KPI'
+export const GOAL_KINDS: readonly GoalKind[] = ['KGI', 'KPI']
+
+/** 'manual' | 'ichininmae' | 'core' | 'items' | 'training:<研修名>' */
+export type GoalMetric = string

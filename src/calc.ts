@@ -4,6 +4,7 @@ import type {
   Department,
   Level,
   LicenseType,
+  Goal,
   Org,
   Person,
   PersonLicense,
@@ -30,6 +31,7 @@ export interface Dataset {
   trainingCourses: TrainingCourse[]
   skillTabs: SkillTab[]
   licenseTypes: LicenseType[]
+  goals: Goal[]
 }
 
 /** 同一人物×スキルの最新の評価 */
@@ -981,4 +983,65 @@ export function dashboard(data: Dataset, todayIso: string): Dashboard {
       })),
     },
   }
+}
+
+// ---- 人財育成の目標(KGI・KPI) ----
+
+/** 目標の測り方の選択肢。自動の指標はダッシュボードの数字(%)を現在値にする */
+export function goalMetricOptions(dash: Dashboard): { value: string; label: string }[] {
+  return [
+    { value: 'manual', label: '手入力（現在値を自分で入れる）' },
+    { value: 'ichininmae', label: '一人前比率（自動）' },
+    { value: 'core', label: 'コア習得率（自動）' },
+    { value: 'items', label: '適正人数を満たす項目（自動）' },
+    ...dash.trainingNames.map((n) => ({ value: `training:${n}`, label: `${n} 受講率（自動）` })),
+  ]
+}
+
+export function goalMetricLabel(metric: string): string {
+  if (metric === 'ichininmae') return '一人前比率'
+  if (metric === 'core') return 'コア習得率'
+  if (metric === 'items') return '適正人数を満たす項目'
+  if (metric.startsWith('training:')) return `${metric.slice('training:'.length)} 受講率`
+  return '手入力'
+}
+
+export interface GoalProgress {
+  /** 現在値。分からないときは undefined */
+  current?: number
+  unit: string
+  /** 進捗度(現在値 / 目標値)。100% を超えることもある */
+  rate?: number
+}
+
+/** 目標の現在値と進捗度。全体の目標は全チームの合計、チームの KPI はそのチームの数字で測る */
+export function goalProgress(goal: Goal, dash: Dashboard): GoalProgress {
+  let current: number | undefined
+  let unit = goal.unit
+  if (goal.metric === 'manual') {
+    current = goal.current ?? undefined
+  } else {
+    unit = '%'
+    const row = goal.orgId === null ? dash.total : dash.groups.flatMap((g) => g.rows).find((r) => r.org.id === goal.orgId)
+    let r: Ratio | undefined
+    if (row) {
+      if (goal.metric === 'ichininmae') r = row.ichininmae
+      else if (goal.metric === 'core') r = row.core
+      else if (goal.metric === 'items') r = row.items
+      else if (goal.metric.startsWith('training:')) {
+        const name = goal.metric.slice('training:'.length)
+        r = row.trainings.find((t) => t.name === name)?.ratio
+      }
+    }
+    current = r?.rate === undefined ? undefined : Math.round(r.rate * 1000) / 10
+  }
+  const rate = current !== undefined && goal.target > 0 ? current / goal.target : undefined
+  return { current, unit, rate }
+}
+
+/** 有効な目標を KGI → KPI、登録順に並べる */
+export function activeGoals(goals: Goal[], orgId: string | null): Goal[] {
+  return goals
+    .filter((g) => g.isActive && g.orgId === orgId)
+    .sort((a, b) => (a.kind === b.kind ? a.createdAt - b.createdAt : a.kind === 'KGI' ? -1 : 1))
 }

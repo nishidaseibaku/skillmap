@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
-import type { Assessment, PersonLicense, Training } from './types'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
 const assess = (p: Partial<Assessment> & Pick<Assessment, 'personId' | 'skillId' | 'level'>): Assessment => ({
@@ -43,6 +43,7 @@ const base = (): Dataset => ({
   trainingCourses: [],
   licenseTypes: [],
   skillTabs: [],
+  goals: [],
 })
 
 describe('currentAssessment', () => {
@@ -689,5 +690,27 @@ describe('dashboard', () => {
     const o1 = dash.groups.flatMap((g) => g.rows).find((r) => r.org.id === 'o1')!
     expect(o1.trainings).toEqual([{ name: 'SA', ratio: { num: 1, den: 2, rate: 0.5 } }])
     expect(dash.total.trainings).toEqual([{ name: 'SA', ratio: { num: 1, den: 2, rate: 0.5 } }])
+  })
+})
+
+describe('goalProgress', () => {
+  const goal = (over: Partial<Goal>): Goal => ({
+    id: 'g', kind: 'KPI', orgId: null, title: 't', metric: 'manual', target: 10, current: null, unit: '名',
+    dueDate: null, isActive: true, createdAt: 1, updatedAt: 1, ...over,
+  })
+  it('手入力は現在値 / 目標値。自動の指標はダッシュボードの % を現在値にする', () => {
+    const d = base()
+    d.assessments = [assess({ personId: 'p1', skillId: 's1', level: 3 }), assess({ personId: 'p2', skillId: 's1', level: 3 })]
+    const dash = dashboard(d, '2026-12-17')
+    expect(goalProgress(goal({ current: 4 }), dash)).toEqual({ current: 4, unit: '名', rate: 0.4 })
+    expect(goalProgress(goal({}), dash).rate).toBeUndefined()
+    // o1 のコア習得率は 100%、目標 80% → 進捗度 125%
+    expect(goalProgress(goal({ orgId: 'o1', metric: 'core', target: 80 }), dash)).toEqual({ current: 100, unit: '%', rate: 1.25 })
+    // 全体の適正人数を満たす項目 1/2 = 50%、目標 100%
+    expect(goalProgress(goal({ metric: 'items', target: 100 }), dash).rate).toBe(0.5)
+  })
+  it('activeGoals は無効なものを除き、KGI を先に並べる', () => {
+    const gs = [goal({ id: 'a', createdAt: 1 }), goal({ id: 'b', kind: 'KGI', createdAt: 2 }), goal({ id: 'c', isActive: false }), goal({ id: 'd', orgId: 'o1' })]
+    expect(activeGoals(gs, null).map((g) => g.id)).toEqual(['b', 'a'])
   })
 })

@@ -1,14 +1,19 @@
-import { Fragment } from 'react'
-import { dashboard, type Dataset, type Ratio, type TeamDashboardRow } from './calc'
+import { Fragment, useState } from 'react'
+import { activeGoals, dashboard, goalMetricLabel, goalProgress, type Dashboard, type Dataset, type Ratio, type TeamDashboardRow } from './calc'
+import { GoalDialog } from './GoalDialog'
+import type { Goal } from './types'
 import { teamHref } from './router'
 import { today } from './ui'
 
 /**
  * ダッシュボード。全チームの主な指標を1つの表で比べる。
- * 上段は全体の数字(全チームの合計)と、KGI/KPI の枠(今は枠だけで、目標値の登録は今後)。
+ * 一番上に人財育成の目標(全体の KGI・KPI)の進捗度、その下に全体の数字(全チームの合計)。
+ * チームごとの表の右端に、そのチームの KPI の進捗度。
  */
-export function DashboardPage({ data }: { data: Dataset }) {
+export function DashboardPage({ data, onSaved }: { data: Dataset; onSaved: (message: string) => void }) {
   const dash = dashboard(data, today())
+  const overall = activeGoals(data.goals, null)
+  const [editing, setEditing] = useState<{ goal?: Goal; orgId?: string | null }>()
   const t = dash.total
   const teamCount = dash.groups.reduce((n, g) => n + g.rows.length, 0)
   const colCount = 7 + dash.trainingNames.length
@@ -22,6 +27,35 @@ export function DashboardPage({ data }: { data: Dataset }) {
         </div>
       </header>
 
+      <section className="dash-kgi" aria-labelledby="dash-kgi-title">
+        <div className="dash-kgi-head">
+          <h2 id="dash-kgi-title" className="stats-group-title">
+            全体の進捗度（KGI／KPI）
+          </h2>
+          <button type="button" className="btn small primary" onClick={() => setEditing({ orgId: null })}>
+            ＋ KGI・KPI を登録
+          </button>
+        </div>
+        <div className="dash-kgi-grid">
+          {(['KGI', 'KPI'] as const).map((k) => {
+            const list = overall.filter((g) => g.kind === k)
+            return (
+              <div key={k} className="dash-kgi-col">
+                <span className="dash-placeholder-label">{k}</span>
+                {list.length === 0 ? (
+                  <div className="dash-placeholder">
+                    <span className="muted">未設定</span>
+                  </div>
+                ) : (
+                  list.map((g) => <GoalCard key={g.id} goal={g} dash={dash} onEdit={() => setEditing({ goal: g })} />)
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <p className="hint">目標を押すと修正・削除できます。進捗度は「現在値 ÷ 目標値」です。</p>
+      </section>
+
       <section className="dash-overview" aria-labelledby="dash-total-title">
         <h2 id="dash-total-title" className="stats-group-title">
           全体（全チームの合計・在籍 {t.members}名）
@@ -34,23 +68,6 @@ export function DashboardPage({ data }: { data: Dataset }) {
             <Tile key={tr.name} label={`${tr.name} 受講率`} ratio={tr.ratio} detail={`修了 ${tr.ratio.num} / 対象 ${tr.ratio.den}名`} />
           ))}
         </div>
-      </section>
-
-      <section className="dash-kgi" aria-labelledby="dash-kgi-title">
-        <h2 id="dash-kgi-title" className="stats-group-title">
-          全体の進捗度（KGI／KPI）
-        </h2>
-        <div className="dash-kgi-grid">
-          <div className="dash-placeholder">
-            <span className="dash-placeholder-label">KGI</span>
-            <span className="muted">未設定</span>
-          </div>
-          <div className="dash-placeholder">
-            <span className="dash-placeholder-label">KPI</span>
-            <span className="muted">未設定</span>
-          </div>
-        </div>
-        <p className="hint">目標（KGI・KPI）の登録と進捗の計算は今後追加します。いまは枠だけです。</p>
       </section>
 
       <section aria-labelledby="dash-teams-title">
@@ -95,7 +112,15 @@ export function DashboardPage({ data }: { data: Dataset }) {
                       </th>
                     </tr>
                     {g.rows.map((r) => (
-                      <TeamRow key={r.org.id} row={r} trainingNames={dash.trainingNames} />
+                      <TeamRow
+                        key={r.org.id}
+                        row={r}
+                        trainingNames={dash.trainingNames}
+                        goals={activeGoals(data.goals, r.org.id)}
+                        dash={dash}
+                        onAdd={() => setEditing({ orgId: r.org.id })}
+                        onEdit={(g) => setEditing({ goal: g })}
+                      />
                     ))}
                   </Fragment>
                 ))}
@@ -108,11 +133,36 @@ export function DashboardPage({ data }: { data: Dataset }) {
           研修の受講率は、研修を管理で推奨受講時期を入れた研修について、推奨時期に入っている人と推奨時期を過ぎた人のうち修了した人の割合です（必ず受ける研修なので、推奨時期を過ぎて未受講の人も数えます）。
         </p>
       </section>
+
+      {editing && (
+        <GoalDialog
+          data={data}
+          dash={dash}
+          goal={editing.goal}
+          initialOrgId={editing.orgId ?? null}
+          onClose={() => setEditing(undefined)}
+          onSaved={onSaved}
+        />
+      )}
     </>
   )
 }
 
-function TeamRow({ row: r, trainingNames }: { row: TeamDashboardRow; trainingNames: string[] }) {
+function TeamRow({
+  row: r,
+  trainingNames,
+  goals,
+  dash,
+  onAdd,
+  onEdit,
+}: {
+  row: TeamDashboardRow
+  trainingNames: string[]
+  goals: Goal[]
+  dash: Dashboard
+  onAdd: () => void
+  onEdit: (goal: Goal) => void
+}) {
   return (
     <tr>
       <th scope="row" className="dash-team-col">
@@ -137,7 +187,14 @@ function TeamRow({ row: r, trainingNames }: { row: TeamDashboardRow; trainingNam
         )
       })}
       <td>
-        <span className="dash-kpi-slot">未設定</span>
+        <div className="dash-kpi-cell">
+          {goals.map((g) => (
+            <GoalCard key={g.id} goal={g} dash={dash} onEdit={() => onEdit(g)} compact />
+          ))}
+          <button type="button" className="btn small dash-kpi-add" onClick={onAdd} aria-label={`${r.org.name}の KPI を登録`}>
+            ＋ KPI
+          </button>
+        </div>
       </td>
     </tr>
   )
@@ -155,6 +212,34 @@ function RateCell({ ratio, detail, empty = '—' }: { ratio: Ratio; detail: stri
       </span>
       {detail && <small>{detail}</small>}
     </div>
+  )
+}
+
+/** 目標1つ分。押すと修正のポップアップを開く */
+function GoalCard({ goal, dash, onEdit, compact }: { goal: Goal; dash: Dashboard; onEdit: () => void; compact?: boolean }) {
+  const p = goalProgress(goal, dash)
+  const pct = p.rate === undefined ? undefined : Math.round(p.rate * 100)
+  const fmt = (n: number) => `${n}${p.unit}`
+  return (
+    <button
+      type="button"
+      className={`goal-card${compact ? ' compact' : ''}${pct !== undefined && pct >= 100 ? ' done' : ''}`}
+      onClick={onEdit}
+      title="押すと修正・削除できます"
+    >
+      <span className="goal-title">{goal.title}</span>
+      <span className="goal-progress">
+        <span className="goal-pct">{pct === undefined ? '—' : `${pct}%`}</span>
+        <span className="dash-bar" aria-hidden="true">
+          <span style={{ width: `${Math.min(pct ?? 0, 100)}%` }} />
+        </span>
+      </span>
+      <small>
+        {p.current === undefined ? '現在値なし' : `現在 ${fmt(p.current)}`} / 目標 {fmt(goal.target)}
+        {!compact && `（${goalMetricLabel(goal.metric)}）`}
+        {goal.dueDate && `・期限 ${goal.dueDate.replace(/-/g, '/')}`}
+      </small>
+    </button>
   )
 }
 

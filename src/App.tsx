@@ -205,7 +205,7 @@ export default function App({ user }: { user: User }) {
 
       <main id="main" className="main">
         {route.page === 'dashboard' ? (
-          <DashboardPage data={data} />
+          <DashboardPage data={data} onSaved={toast} />
         ) : route.page === 'trainings' ? (
           <TrainingsPage
             data={data}

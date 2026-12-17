@@ -368,6 +368,20 @@ tr.inactive td { color: var(--muted); }
 .dash-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .dash-tile { background: var(--bg); }
 .dash-kgi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.dash-kgi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dash-kgi-col { display: flex; flex-direction: column; gap: 6px; }
+.goal-card { display: flex; flex-direction: column; gap: 4px; text-align: left; width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font: inherit; color: inherit; }
+.goal-card:hover { border-color: var(--accent); }
+.goal-card .goal-title { font-weight: 700; }
+.goal-card small { color: var(--muted); }
+.goal-progress { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
+.goal-pct { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 56px; }
+.goal-card.compact { padding: 6px 8px; min-width: 180px; }
+.goal-card.compact .goal-pct { font-size: 15px; min-width: 40px; }
+.goal-card.done .dash-bar span { background: var(--ok); }
+.dash-kpi-cell { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.dash-kpi-add { color: var(--muted); }
+.goal-remove { margin-right: auto; display: inline-flex; gap: 6px; }
 .dash-placeholder { min-height: 84px; border: 2px dashed var(--border); border-radius: var(--radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
 .dash-placeholder-label { font-weight: 700; color: var(--muted); }
 .dash-kgi .hint { margin: 0; }
@@ -384,7 +398,7 @@ tr.inactive td { color: var(--muted); }
 .dash-bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .dash-rate small { grid-column: 1 / -1; color: var(--muted); }
 .dash-empty { font-size: 12px; }
-.dash-kpi-slot { display: inline-block; min-width: 96px; padding: 6px 10px; border: 2px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 12px; text-align: center; }
+
 
 /* 研修マトリクス: 社員×研修。100名規模を想定し、表の中でスクロールして見出し行と氏名列を固定する */
 .filters { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
