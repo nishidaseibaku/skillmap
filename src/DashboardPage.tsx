@@ -78,7 +78,7 @@ export function DashboardPage({ data }: { data: Dataset }) {
                     適正人数を満たす項目
                   </th>
                   {dash.trainingNames.map((n) => (
-                    <th key={n} scope="col" title="推奨受講時期に入っている人のうち修了した人の割合">
+                    <th key={n} scope="col" title="推奨受講時期に入っている人と推奨時期を過ぎた人のうち、修了した人の割合">
                       {n}
                       <small>受講率</small>
                     </th>
@@ -105,7 +105,7 @@ export function DashboardPage({ data }: { data: Dataset }) {
         )}
         <p className="hint">
           一人前比率は研修画面の「パートナー区分」が一人前パートナーの人の割合です。コア習得率はチーム画面の「コアスキル充足率」と同じです。
-          研修の受講率は、研修を管理で推奨受講時期を入れた研修について、推奨時期に入っている人のうち修了した人の割合です。
+          研修の受講率は、研修を管理で推奨受講時期を入れた研修について、推奨時期に入っている人と推奨時期を過ぎた人のうち修了した人の割合です（必ず受ける研修なので、推奨時期を過ぎて未受講の人も数えます）。
         </p>
       </section>
     </>

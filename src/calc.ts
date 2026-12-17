@@ -909,7 +909,8 @@ export interface TeamDashboardRow {
   core: Ratio
   /** 適正人数を満たしている項目 / 項目数 */
   items: Ratio
-  /** 推奨研修(SA・SC・SGA など推奨受講時期のある研修)ごとの受講率: 対象者のうち修了 / 対象者 */
+  /** 推奨研修(SA・SC・SGA など推奨受講時期のある研修)ごとの受講率: 対象者のうち修了 / 対象者。
+   *  必ず受ける研修なので、推奨時期に入っている人に加えて推奨時期を過ぎた人も対象者に数える */
   trainings: { name: string; ratio: Ratio }[]
 }
 
@@ -919,14 +920,27 @@ export function teamDashboardRow(data: Dataset, org: Org, todayIso: string): Tea
   const rows = teamSkillRows(data, org.id)
   const core = rows.filter((r) => r.skill.important)
   const fulfilled = (r: TeamSkillRow) => r.masteredCount >= r.requirement.requiredCount
-  const summary = trainingSummary(data, trainingMatrix(data, org.id), todayIso)
+  const matrix = trainingMatrix(data, org.id)
+  const people = matrix.groups.flatMap((g) => g.rows)
   return {
     org,
     members: members.length,
     ichininmae: ratio(members.filter((p) => p.partnerRank === '一人前パートナー').length, members.length),
     core: ratio(core.filter(fulfilled).length, core.length),
     items: ratio(rows.filter(fulfilled).length, rows.length),
-    trainings: summary.columns.map((c) => ({ name: c.name, ratio: ratio(c.done, c.target) })),
+    trainings: matrix.columns
+      .filter((c) => c.course && (c.course.recommendedFrom != null || c.course.recommendedTo != null))
+      .map((c) => {
+        const targets = people.filter((r) => {
+          const phase = recommendationPhase(c.course, r.person.yearsOfService)
+          return phase === 'in' || phase === 'past'
+        })
+        const done = targets.filter((r) => {
+          const t = r.cells.get(c.name)
+          return t !== undefined && trainingStatus(t, todayIso) === '修了'
+        }).length
+        return { name: c.name, ratio: ratio(done, targets.length) }
+      }),
   }
 }
 

@@ -676,4 +676,18 @@ describe('dashboard', () => {
     expect(dash.total.items).toEqual({ num: 1, den: 2, rate: 0.5 })
     expect(dash.total.members).toBe(2)
   })
+
+  it('研修の受講率は推奨時期の中の人と推奨時期を過ぎた人を対象者にする', () => {
+    const d = base()
+    d.persons[0].yearsOfService = 2 // p1: 推奨時期の中・修了
+    d.persons[1].yearsOfService = 5 // p2: 推奨時期を過ぎて未受講
+    d.trainingCourses = [{ id: 'c1', name: 'SA', isActive: true, createdAt: 1, order: 1, recommendedFrom: 2, recommendedTo: 3 }]
+    d.trainings = [
+      { id: 't1', personId: 'p1', courseId: 'c1', name: 'SA', attendedOn: '2026-11-10', endDate: null, isActive: true, createdAt: 1, certificate: null },
+    ]
+    const dash = dashboard(d, '2026-12-17')
+    const o1 = dash.groups.flatMap((g) => g.rows).find((r) => r.org.id === 'o1')!
+    expect(o1.trainings).toEqual([{ name: 'SA', ratio: { num: 1, den: 2, rate: 0.5 } }])
+    expect(dash.total.trainings).toEqual([{ name: 'SA', ratio: { num: 1, den: 2, rate: 0.5 } }])
+  })
 })
