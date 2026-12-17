@@ -657,7 +657,7 @@ describe('skillTeams', () => {
 })
 
 describe('dashboard', () => {
-  it('チームごとに一人前比率・コア習得率・充足項目・人数を出し、全体は合計で計算する', () => {
+  it('チームごとに一人前比率・コア習得率・充足項目を出し、全体は合計で計算する', () => {
     const d = base()
     d.persons[0] = { ...d.persons[0], partnerRank: '一人前パートナー' }
     d.assessments = [
@@ -671,7 +671,6 @@ describe('dashboard', () => {
     expect(o1.ichininmae).toEqual({ num: 1, den: 2, rate: 0.5 })
     expect(o1.core).toEqual({ num: 1, den: 1, rate: 1 })
     expect(o1.items).toEqual({ num: 1, den: 2, rate: 0.5 })
-    expect(o1.people).toEqual({ num: 3, den: 4, rate: 0.75 })
     const o2 = dash.groups.flatMap((g) => g.rows).find((r) => r.org.id === 'o2')!
     expect(o2.core.rate).toBeUndefined()
     expect(dash.total.items).toEqual({ num: 1, den: 2, rate: 0.5 })

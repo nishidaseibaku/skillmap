@@ -909,8 +909,6 @@ export interface TeamDashboardRow {
   core: Ratio
   /** 適正人数を満たしている項目 / 項目数 */
   items: Ratio
-  /** 習得人数の合計 / 適正人数の合計(人数の目安) */
-  people: Ratio
   /** 推奨研修(SA・SC・SGA など推奨受講時期のある研修)ごとの受講率: 対象者のうち修了 / 対象者 */
   trainings: { name: string; ratio: Ratio }[]
 }
@@ -928,10 +926,6 @@ export function teamDashboardRow(data: Dataset, org: Org, todayIso: string): Tea
     ichininmae: ratio(members.filter((p) => p.partnerRank === '一人前パートナー').length, members.length),
     core: ratio(core.filter(fulfilled).length, core.length),
     items: ratio(rows.filter(fulfilled).length, rows.length),
-    people: ratio(
-      rows.reduce((n, r) => n + Math.min(r.masteredCount, r.requirement.requiredCount), 0),
-      rows.reduce((n, r) => n + r.requirement.requiredCount, 0),
-    ),
     trainings: summary.columns.map((c) => ({ name: c.name, ratio: ratio(c.done, c.target) })),
   }
 }
@@ -967,7 +961,6 @@ export function dashboard(data: Dataset, todayIso: string): Dashboard {
       ichininmae: sum((r) => r.ichininmae),
       core: sum((r) => r.core),
       items: sum((r) => r.items),
-      people: sum((r) => r.people),
       trainings: trainingNames.map((name) => ({
         name,
         ratio: sum((r) => r.trainings.find((t) => t.name === name)?.ratio ?? zero),

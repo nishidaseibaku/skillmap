@@ -383,7 +383,6 @@ tr.inactive td { color: var(--muted); }
 .dash-bar { height: 6px; background: var(--border); border-radius: 999px; overflow: hidden; }
 .dash-bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .dash-rate small { grid-column: 1 / -1; color: var(--muted); }
-.dash-sub { display: block; color: var(--muted); }
 .dash-empty { font-size: 12px; }
 .dash-kpi-slot { display: inline-block; min-width: 96px; padding: 6px 10px; border: 2px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 12px; text-align: center; }
 
