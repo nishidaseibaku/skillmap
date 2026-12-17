@@ -887,3 +887,91 @@ function personGroups(data: Dataset, filter: OrgFilter): { org?: Org; persons: P
     }))
     .sort((a, b) => compareOrg(data, a.org, b.org))
 }
+
+// ---- ダッシュボード ----
+
+/** 割合の分子・分母。分母が 0 のときは rate なし */
+export interface Ratio {
+  num: number
+  den: number
+  rate?: number
+}
+
+const ratio = (num: number, den: number): Ratio => ({ num, den, rate: den ? num / den : undefined })
+
+export interface TeamDashboardRow {
+  org: Org
+  /** 在籍メンバー数 */
+  members: number
+  /** 一人前比率: パートナー区分が「一人前パートナー」の人 / 在籍メンバー */
+  ichininmae: Ratio
+  /** チームのコア習得率: 適正人数を満たしているコアスキル / コアスキル(チーム画面の「コアスキル充足率」と同じ) */
+  core: Ratio
+  /** 適正人数を満たしている項目 / 項目数 */
+  items: Ratio
+  /** 習得人数の合計 / 適正人数の合計(人数の目安) */
+  people: Ratio
+  /** 推奨研修(SA・SC・SGA など推奨受講時期のある研修)ごとの受講率: 対象者のうち修了 / 対象者 */
+  trainings: { name: string; ratio: Ratio }[]
+}
+
+/** チーム1つ分のダッシュボードの数字 */
+export function teamDashboardRow(data: Dataset, org: Org, todayIso: string): TeamDashboardRow {
+  const members = activeMembers(data.persons, data.assignments, org.id)
+  const rows = teamSkillRows(data, org.id)
+  const core = rows.filter((r) => r.skill.important)
+  const fulfilled = (r: TeamSkillRow) => r.masteredCount >= r.requirement.requiredCount
+  const summary = trainingSummary(data, trainingMatrix(data, org.id), todayIso)
+  return {
+    org,
+    members: members.length,
+    ichininmae: ratio(members.filter((p) => p.partnerRank === '一人前パートナー').length, members.length),
+    core: ratio(core.filter(fulfilled).length, core.length),
+    items: ratio(rows.filter(fulfilled).length, rows.length),
+    people: ratio(
+      rows.reduce((n, r) => n + Math.min(r.masteredCount, r.requirement.requiredCount), 0),
+      rows.reduce((n, r) => n + r.requirement.requiredCount, 0),
+    ),
+    trainings: summary.columns.map((c) => ({ name: c.name, ratio: ratio(c.done, c.target) })),
+  }
+}
+
+export interface Dashboard {
+  /** 推奨研修の名前(列の順) */
+  trainingNames: string[]
+  groups: { department?: Department; rows: TeamDashboardRow[] }[]
+  /** 全チームの合計 */
+  total: Omit<TeamDashboardRow, 'org'>
+}
+
+/** 全チームのダッシュボード。部門 → チームの順(左メニューと同じ) */
+export function dashboard(data: Dataset, todayIso: string): Dashboard {
+  const groups = orgsByDepartment(data)
+    .map((g) => ({ department: g.department, rows: g.orgs.map((o) => teamDashboardRow(data, o, todayIso)) }))
+    .filter((g) => g.rows.length > 0)
+  const rows = groups.flatMap((g) => g.rows)
+  const trainingNames = sortedCourses(data.trainingCourses)
+    .filter((c) => c.recommendedFrom != null || c.recommendedTo != null)
+    .map((c) => c.name)
+  const sum = (f: (r: TeamDashboardRow) => Ratio) =>
+    ratio(
+      rows.reduce((n, r) => n + f(r).num, 0),
+      rows.reduce((n, r) => n + f(r).den, 0),
+    )
+  const zero = ratio(0, 0)
+  return {
+    trainingNames,
+    groups,
+    total: {
+      members: rows.reduce((n, r) => n + r.members, 0),
+      ichininmae: sum((r) => r.ichininmae),
+      core: sum((r) => r.core),
+      items: sum((r) => r.items),
+      people: sum((r) => r.people),
+      trainings: trainingNames.map((name) => ({
+        name,
+        ratio: sum((r) => r.trainings.find((t) => t.name === name)?.ratio ?? zero),
+      })),
+    },
+  }
+}

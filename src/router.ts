@@ -5,6 +5,7 @@ export type Route =
   | { page: 'person'; id: string }
   | { page: 'trainings' }
   | { page: 'licenses' }
+  | { page: 'dashboard' }
 
 export function parseHash(hash: string): Route {
   const [, page, id] = hash.replace(/^#/, '').split('/')
@@ -12,6 +13,7 @@ export function parseHash(hash: string): Route {
   if (page === 'team') return { page: 'team', id: id ? decodeURIComponent(id) : undefined }
   if (page === 'trainings') return { page: 'trainings' }
   if (page === 'licenses') return { page: 'licenses' }
+  if (page === 'dashboard') return { page: 'dashboard' }
   return { page: 'team' }
 }
 
@@ -19,6 +21,7 @@ export const teamHref = (id: string) => `#/team/${encodeURIComponent(id)}`
 export const personHref = (id: string) => `#/person/${encodeURIComponent(id)}`
 export const trainingsHref = '#/trainings'
 export const licensesHref = '#/licenses'
+export const dashboardHref = '#/dashboard'
 
 // アプリ内で画面遷移したか(直接URLで開いた場合は履歴を戻ってもアプリの外に出てしまう)
 let navigatedInApp = false

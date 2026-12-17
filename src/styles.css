@@ -363,6 +363,29 @@ tr.inactive td { color: var(--muted); }
 .stat-value { font-size: 28px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stat-bar { height: 6px; background: var(--border); border-radius: 999px; overflow: hidden; }
 .stat-bar div { height: 100%; background: var(--ok); }
+/* ダッシュボード */
+.dash-overview, .dash-kgi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.dash-tile { background: var(--bg); }
+.dash-kgi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.dash-placeholder { min-height: 84px; border: 2px dashed var(--border); border-radius: var(--radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.dash-placeholder-label { font-weight: 700; color: var(--muted); }
+.dash-kgi .hint { margin: 0; }
+.dash-section-title { font-size: 15px; margin: 4px 0 8px; }
+.dash-table th, .dash-table td { padding: 8px 10px; vertical-align: top; }
+.dash-table thead th { white-space: nowrap; }
+.dash-table thead th small { display: block; font-weight: 400; }
+.dash-table .group-head th { background: var(--accent-soft); text-align: left; padding: 6px 10px; font-weight: 700; }
+.dash-table tbody tr:not(.group-head):hover > * { background: var(--bg); }
+.dash-team-col { min-width: 140px; text-align: left; white-space: nowrap; }
+.dash-rate { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 8px; min-width: 130px; }
+.dash-rate-value { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 40px; }
+.dash-bar { height: 6px; background: var(--border); border-radius: 999px; overflow: hidden; }
+.dash-bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.dash-rate small { grid-column: 1 / -1; color: var(--muted); }
+.dash-sub { display: block; color: var(--muted); }
+.dash-empty { font-size: 12px; }
+.dash-kpi-slot { display: inline-block; min-width: 96px; padding: 6px 10px; border: 2px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 12px; text-align: center; }
 
 /* 研修マトリクス: 社員×研修。100名規模を想定し、表の中でスクロールして見出し行と氏名列を固定する */
 .filters { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }

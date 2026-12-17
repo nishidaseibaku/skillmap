@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 import { licenseNameOptions, orgsByDepartment, sortedOrgs, type Dataset } from './calc'
 import { useDataset } from './data'
-import { licensesHref, trainingsHref, useRoute, teamHref } from './router'
+import { dashboardHref, licensesHref, trainingsHref, useRoute, teamHref } from './router'
+import { DashboardPage } from './DashboardPage'
 import { LicensesPage, TrainingsPage } from './RecordListPages'
 import { AssessmentDialog } from './AssessmentDialog'
 import { PersonPage } from './PersonPage'
@@ -113,6 +114,15 @@ export default function App({ user }: { user: User }) {
         <ul className="nav-main">
           <li>
             <a
+              href={dashboardHref}
+              className="nav-section"
+              aria-current={route.page === 'dashboard' ? 'page' : undefined}
+            >
+              ダッシュボード
+            </a>
+          </li>
+          <li>
+            <a
               href={orgs[0] ? teamHref(orgs[0].id) : '#/team'}
               className={`nav-section${inSkillMap ? ' active' : ''}`}
             >
@@ -194,7 +204,9 @@ export default function App({ user }: { user: User }) {
       </nav>
 
       <main id="main" className="main">
-        {route.page === 'trainings' ? (
+        {route.page === 'dashboard' ? (
+          <DashboardPage data={data} />
+        ) : route.page === 'trainings' ? (
           <TrainingsPage
             data={data}
             onOpenCell={(personId, column, existing) =>

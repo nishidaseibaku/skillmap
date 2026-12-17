@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -653,5 +653,28 @@ describe('skillTeams', () => {
     expect(skillTeams(d, 's1').map((o) => o.id)).toEqual(['o1'])
     expect(skillTeams(d, 's3').map((o) => o.id)).toEqual(['o2'])
     expect(skillTeams(d, 'none')).toEqual([])
+  })
+})
+
+describe('dashboard', () => {
+  it('チームごとに一人前比率・コア習得率・充足項目・人数を出し、全体は合計で計算する', () => {
+    const d = base()
+    d.persons[0] = { ...d.persons[0], partnerRank: '一人前パートナー' }
+    d.assessments = [
+      assess({ personId: 'p1', skillId: 's1', level: 3 }),
+      assess({ personId: 'p2', skillId: 's1', level: 4 }),
+      assess({ personId: 'p1', skillId: 's2', level: 3 }),
+    ]
+    const dash = dashboard(d, '2026-12-17')
+    const o1 = dash.groups.flatMap((g) => g.rows).find((r) => r.org.id === 'o1')!
+    expect(o1.members).toBe(2)
+    expect(o1.ichininmae).toEqual({ num: 1, den: 2, rate: 0.5 })
+    expect(o1.core).toEqual({ num: 1, den: 1, rate: 1 })
+    expect(o1.items).toEqual({ num: 1, den: 2, rate: 0.5 })
+    expect(o1.people).toEqual({ num: 3, den: 4, rate: 0.75 })
+    const o2 = dash.groups.flatMap((g) => g.rows).find((r) => r.org.id === 'o2')!
+    expect(o2.core.rate).toBeUndefined()
+    expect(dash.total.items).toEqual({ num: 1, den: 2, rate: 0.5 })
+    expect(dash.total.members).toBe(2)
   })
 })
