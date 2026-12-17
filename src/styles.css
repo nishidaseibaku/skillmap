@@ -287,7 +287,16 @@ tr.inactive td { color: var(--muted); }
 .matrix .core-col { left: 28px; }
 .fs-col { width: 64px; min-width: 64px; text-align: center; font-size: 11px; line-height: 1.2; }
 .matrix .fs-col { left: 80px; }
-.matrix .skill-col { left: 144px; }
+/* アシスタント対象作業: ○ を押して付け外し */
+.as-col { width: 64px; min-width: 64px; text-align: center; font-size: 11px; line-height: 1.2; }
+.matrix .as-col { left: 144px; }
+.as-toggle {
+  width: 32px; height: 28px; padding: 0; border: 1px dashed var(--muted); border-radius: 6px; background: none;
+  font-size: 18px; line-height: 1; color: var(--accent); cursor: pointer;
+}
+.as-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.as-toggle:hover:not(:disabled) { border-color: var(--accent); }
+.matrix .skill-col { left: 208px; }
 .core-mark { font-weight: 700; color: var(--accent); }
 .link-btn {
   background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--accent);
@@ -426,6 +435,18 @@ tr.inactive td { color: var(--muted); }
 .matrix td.tm-due, .legend-swatch.tm-due { background: var(--warn-soft); }
 .matrix td.tm-overdue, .legend-swatch.tm-overdue { background: var(--alert-soft); }
 .legend-swatch { display: inline-block; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; color: var(--text); }
+/* 凡例を押して対象者に絞り込む */
+.legend-filter { font: inherit; font-size: 12px; cursor: pointer; }
+.legend-filter small { color: var(--muted); }
+.legend-filter:hover { border-color: var(--text); }
+.legend-filter[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); font-weight: 700; }
+/* 研修画面: パートナー区分 */
+.tm-rank-col { min-width: 132px; text-align: center; }
+.tm-rank { text-align: center; padding: 4px 6px; }
+.rank-select { font-size: 12px; padding: 2px 4px; min-height: 0; }
+/* 個人ページ: 現所属外スキルのチーム */
+.team-cell { white-space: nowrap; }
+.team-cell .team-link { display: block; }
 
 /* 資格画面: 表示の切り替え(社員ごと / 資格ごと) */
 .view-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin: 0 0 12px; background: var(--surface); }

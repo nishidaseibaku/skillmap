@@ -17,7 +17,7 @@ import {
   teamTabs,
   type Dataset,
 } from './calc'
-import { reorderRequirements, setSkillCore, setSkillFoodSafety, touchOrgs } from './data'
+import { reorderRequirements, setSkillAssistant, setSkillCore, setSkillFoodSafety, touchOrgs } from './data'
 import { personHref } from './router'
 import type { Skill } from './types'
 import { LevelBadge, StatCards, Unrated } from './ui'
@@ -75,7 +75,7 @@ export function TeamPage({
   // 並び替えは同じまとまり(タブ)の中だけ。別のタブへ移すときはスキルの編集画面でタブを選ぶ
   const groupOf = new Map(groups.flatMap((g, gi) => g.rows.map((r) => [r.requirement.id, gi] as const)))
   const sameGroup = (a: string, b: string) => groupOf.get(a) === groupOf.get(b)
-  const columnCount = 8 + members.length
+  const columnCount = 9 + members.length
 
   // 並び順はチーム全体で1つ。タブで絞り込んでいても、全体の並びの中で動かして保存する
   function persist(next: string[]) {
@@ -102,6 +102,16 @@ export function TeamPage({
       () => setSkillFoodSafety(skill, foodSafety),
       foodSafety ? `「${skill.name}」を CCP/O-PRP に関連する業務にしました` : `「${skill.name}」を CCP/O-PRP から外しました`,
       'CCP/O-PRP',
+    )
+  }
+
+  async function toggleAssistant(skill: Skill) {
+    const next = !skill.assistant
+    await saveFlag(
+      skill,
+      () => setSkillAssistant(skill.id, next).then(() => skill.version),
+      next ? `「${skill.name}」をアシスタント対象作業にしました` : `「${skill.name}」をアシスタント対象作業から外しました`,
+      'アシスタント対象作業',
     )
   }
 
@@ -258,6 +268,11 @@ export function TeamPage({
                       <br />
                       O-PRP
                     </th>
+                    <th className="sticky-col as-col" scope="col" title="アシスタント対象作業に ○ を付けます（押すたびに付け外し）">
+                      アシスタ
+                      <br />
+                      ント対象
+                    </th>
                     <th className="sticky-col skill-col" scope="col">
                       スキル
                     </th>
@@ -365,6 +380,19 @@ export function TeamPage({
                             }
                             onChange={(e) => toggleFoodSafety(r.skill, e.target.checked)}
                           />
+                        </td>
+                        <td className="sticky-col as-col">
+                          <button
+                            type="button"
+                            className="as-toggle"
+                            aria-pressed={r.skill.assistant ?? false}
+                            disabled={savingCore.has(r.skill.id)}
+                            aria-label={`${r.skill.name}をアシスタント対象作業にする`}
+                            title={r.skill.assistant ? '押すと ○ を外します' : '押すと ○ を付けます'}
+                            onClick={() => toggleAssistant(r.skill)}
+                          >
+                            {r.skill.assistant ? '○' : ''}
+                          </button>
                         </td>
                         {span > 0 && (
                           <th className={`sticky-col skill-col${span > 1 ? ' skill-merged' : ''}`} scope="row" rowSpan={span}>

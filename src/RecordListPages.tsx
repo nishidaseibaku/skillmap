@@ -19,9 +19,9 @@ import {
   type TrainingColumn,
 } from './calc'
 import { TrainingStatusMark } from './TrainingStatusMark'
-import type { Org, Person, PersonLicense, Training } from './types'
+import { PARTNER_RANKS, type Org, type PartnerRank, type Person, type PersonLicense, type Training } from './types'
 import { personHref } from './router'
-import { setYearsOfService } from './data'
+import { setPartnerRank, setYearsOfService } from './data'
 import { today } from './ui'
 
 // 研修・資格を全員分まとめて見る画面。登録・修正もここからできる(研修の取り消しは各人の人財画面で行う)。
@@ -327,18 +327,35 @@ export function TrainingsPage({
 }) {
   const [filter, setFilter] = useState<OrgFilter>('all')
   const [query, setQuery] = useState('')
+  // 凡例の「推奨受講時期」「推奨時期を過ぎて未受講」を押すと、そのマスがある人だけに絞る
+  const [alertFilter, setAlertFilter] = useState<'due' | 'overdue' | null>(null)
   const todayIso = today()
   const matrix = trainingMatrix(data, filter)
   const q = query.trim()
+  /** その人の行に、推奨受講時期(due)・推奨時期を過ぎて未受講(overdue)のマスがあるか */
+  const rowAlerts = (row: (typeof matrix.groups)[number]['rows'][number]) => {
+    const set = new Set<'due' | 'overdue'>()
+    for (const col of matrix.columns) {
+      if (!col.course) continue
+      const t = row.cells.get(col.name)
+      const a = trainingCellAlert(col.course, row.person.yearsOfService, t ? trainingStatus(t, todayIso) : '未受講')
+      if (a) set.add(a)
+    }
+    return set
+  }
   // 氏名・社員番号で絞り込む(列は所属の絞り込みで決まり、検索では変えない)
-  const groups = matrix.groups
-    .map((g) => ({
-      ...g,
-      rows: q ? g.rows.filter((r) => r.person.name.includes(q) || r.person.empNo.includes(q)) : g.rows,
-    }))
+  const searched = matrix.groups.map((g) => ({
+    ...g,
+    rows: q ? g.rows.filter((r) => r.person.name.includes(q) || r.person.empNo.includes(q)) : g.rows,
+  }))
+  const alertCount = (kind: 'due' | 'overdue') =>
+    searched.flatMap((g) => g.rows).filter((r) => rowAlerts(r).has(kind)).length
+  const groups = searched
+    .map((g) => ({ ...g, rows: alertFilter ? g.rows.filter((r) => rowAlerts(r).has(alertFilter)) : g.rows }))
     .filter((g) => g.rows.length > 0)
   const allRows = groups.flatMap((g) => g.rows)
-  const colCount = matrix.columns.length + 2
+  const colCount = matrix.columns.length + 3
+  const toggleAlert = (kind: 'due' | 'overdue') => setAlertFilter((cur) => (cur === kind ? null : kind))
 
   return (
     <>
@@ -364,8 +381,29 @@ export function TrainingsPage({
       <p className="legend" aria-label="凡例">
         <TrainingStatusMark status="修了" /> <TrainingStatusMark status="受講中" />{' '}
         <TrainingStatusMark status="受講予定" /> <TrainingStatusMark status="未受講" />
-        <span className="legend-swatch tm-due">推奨受講時期</span>
-        <span className="legend-swatch tm-overdue">推奨時期を過ぎて未受講</span>
+        <button
+          type="button"
+          className="legend-swatch legend-filter tm-due"
+          aria-pressed={alertFilter === 'due'}
+          title="押すと、推奨受講時期のマスがある人だけを表示します（もう一度押すと解除）"
+          onClick={() => toggleAlert('due')}
+        >
+          推奨受講時期 <small>{alertCount('due')}名</small>
+        </button>
+        <button
+          type="button"
+          className="legend-swatch legend-filter tm-overdue"
+          aria-pressed={alertFilter === 'overdue'}
+          title="押すと、推奨時期を過ぎて未受講のマスがある人だけを表示します（もう一度押すと解除）"
+          onClick={() => toggleAlert('overdue')}
+        >
+          推奨時期を過ぎて未受講 <small>{alertCount('overdue')}名</small>
+        </button>
+        {alertFilter && (
+          <button type="button" className="btn small" onClick={() => setAlertFilter(null)}>
+            絞り込みを解除
+          </button>
+        )}
       </p>
 
       {matrix.columns.length === 0 ? (
@@ -373,7 +411,13 @@ export function TrainingsPage({
           研修がまだ登録されていません。「研修を管理」から研修名を追加すると、ここに列として並びます。
         </div>
       ) : allRows.length === 0 ? (
-        <p className="empty">該当する社員はいません。</p>
+        <p className="empty">
+          {alertFilter === 'due'
+            ? '推奨受講時期のマスがある社員はいません。'
+            : alertFilter === 'overdue'
+              ? '推奨時期を過ぎて未受講のマスがある社員はいません。'
+              : '該当する社員はいません。'}
+        </p>
       ) : (
         <div className="table-wrap training-matrix">
           <table className="matrix">
@@ -384,6 +428,9 @@ export function TrainingsPage({
                 </th>
                 <th scope="col" className="tm-years-col">
                   勤続年数
+                </th>
+                <th scope="col" className="tm-rank-col">
+                  パートナー区分
                 </th>
                 {matrix.columns.map((col) => {
                   const done = allRows.filter((r) => {
@@ -424,6 +471,9 @@ export function TrainingsPage({
                       <td className="tm-years">
                         {/* 保存値が変わったら(読み込み完了・他の画面での更新)入力欄を作り直して最新を表示する */}
                         <YearsOfServiceInput key={`${person.id}:${person.yearsOfService ?? ""}`} person={person} onToast={onToast} />
+                      </td>
+                      <td className="tm-rank">
+                        <PartnerRankSelect person={person} onToast={onToast} />
                       </td>
                       {matrix.columns.map((col) => {
                         const t = cells.get(col.name)
@@ -561,6 +611,39 @@ function TrainingSummaryTable({ summary }: { summary: TrainingSummary }) {
 }
 
 /** 勤続年数の手入力。入力欄を離れるか Enter で保存する(空欄は未入力) */
+/** パートナー区分の選択。選んだらすぐ保存する */
+function PartnerRankSelect({ person, onToast }: { person: Person; onToast: (message: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  async function change(value: string) {
+    const rank = value === '' ? null : (value as PartnerRank)
+    setBusy(true)
+    try {
+      await setPartnerRank(person.id, rank)
+      onToast(rank ? `${person.name} さんを${rank}にしました` : `${person.name} さんのパートナー区分を消しました`)
+    } catch (err) {
+      onToast(`パートナー区分を保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <select
+      className="rank-select"
+      value={person.partnerRank ?? ''}
+      disabled={busy}
+      aria-label={`${person.name}のパートナー区分`}
+      onChange={(e) => void change(e.target.value)}
+    >
+      <option value="">—</option>
+      {PARTNER_RANKS.map((r) => (
+        <option key={r} value={r}>
+          {r}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 function YearsOfServiceInput({ person, onToast }: { person: Person; onToast: (message: string) => void }) {
   const saved = person.yearsOfService ?? null
   const [text, setText] = useState(saved === null ? '' : String(saved))

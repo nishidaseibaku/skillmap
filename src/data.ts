@@ -12,7 +12,7 @@ import {
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
 import type { Dataset } from './calc'
-import type { Assessment, Certificate, Level, Skill } from './types'
+import type { Assessment, Certificate, Level, PartnerRank, Skill } from './types'
 
 const NAMES = [
   'persons',
@@ -414,6 +414,16 @@ export async function reorderTrainingCourses(orderedIds: string[]): Promise<void
 /** 研修の推奨受講時期(入社◯年目〜◯年目)。未入力は null */
 export async function setCourseRecommendation(id: string, from: number | null, to: number | null): Promise<void> {
   await updateDoc(doc(db, 'trainingCourses', id), { recommendedFrom: from, recommendedTo: to })
+}
+
+/** パートナー区分(研修画面で選ぶ)。未設定は null */
+export async function setPartnerRank(personId: string, rank: PartnerRank | null): Promise<void> {
+  await updateDoc(doc(db, 'persons', personId), { partnerRank: rank })
+}
+
+/** アシスタント対象作業の印を付け外しする。表示用の印なので版は増やさない */
+export async function setSkillAssistant(skillId: string, assistant: boolean): Promise<void> {
+  await updateDoc(doc(db, 'skills', skillId), { assistant })
 }
 
 /** 勤続年数(手入力)。未入力は null */

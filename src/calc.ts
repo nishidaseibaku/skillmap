@@ -127,6 +127,26 @@ export interface PersonSkillRow {
   requirement?: Requirement
   level?: Level
   achieved: boolean
+  /** このスキルを使っているチーム(現所属外のスキルの「どこのチームのスキルか」の表示用) */
+  teams: Org[]
+}
+
+/**
+ * スキルを使っているチーム。いま要求スキルにしているチームを優先し、どこも使っていなければ
+ * 過去に要求スキルにしていた(外した)チームを返す。チームは表示名の順
+ */
+export function skillTeams(data: Dataset, skillId: string): Org[] {
+  const orgById = new Map(data.orgs.filter((o) => o.isActive).map((o) => [o.id, o]))
+  const pick = (active: boolean) => [
+    ...new Set(
+      data.requirements
+        .filter((r) => r.skillId === skillId && r.isActive === active)
+        .map((r) => orgById.get(r.orgId))
+        .filter((o): o is Org => o !== undefined),
+    ),
+  ]
+  const teams = pick(true)
+  return (teams.length ? teams : pick(false)).sort((a, b) => orgLabel(data, a).localeCompare(orgLabel(data, b), 'ja'))
 }
 
 export interface PersonView {
@@ -200,6 +220,7 @@ export function personView(data: Dataset, personId: string): PersonView {
       requirement,
       level,
       achieved: requirement !== undefined && level !== undefined && level >= requirement.masteryLevel,
+      teams: requirement ? [] : skillTeams(data, skill.id),
     }
   }
   // 同じスキル名(作業内容ごとに分けたスキル)は作業内容の順に並べる

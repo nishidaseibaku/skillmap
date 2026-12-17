@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -640,5 +640,18 @@ describe('資格マスタ', () => {
   })
   it('無効化した資格は並び順・候補に使わない', () => {
     expect(sortedLicenseTypes(withTypes().licenseTypes).map((t) => t.id)).toEqual(['t1', 't2'])
+  })
+})
+
+describe('skillTeams', () => {
+  it('いま要求スキルにしているチームを返し、どこにも無ければ外したチームを返す', () => {
+    const d = base()
+    d.requirements.push(
+      { id: 'r3', orgId: 'o2', skillId: 's1', requiredCount: 1, masteryLevel: 3, isActive: false },
+      { id: 'r4', orgId: 'o2', skillId: 's3', requiredCount: 1, masteryLevel: 3, isActive: false },
+    )
+    expect(skillTeams(d, 's1').map((o) => o.id)).toEqual(['o1'])
+    expect(skillTeams(d, 's3').map((o) => o.id)).toEqual(['o2'])
+    expect(skillTeams(d, 'none')).toEqual([])
   })
 })

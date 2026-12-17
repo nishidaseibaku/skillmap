@@ -11,7 +11,12 @@ export interface Person {
   isActive: boolean
   /** 勤続年数。「入社◯年目」の数(入社3年目なら 3)。いまは研修画面で手入力。将来は別のマスタアプリの入社年月日から計算する */
   yearsOfService?: number | null
+  /** パートナー区分。研修画面で選ぶ。未設定は null / undefined */
+  partnerRank?: PartnerRank | null
 }
+
+export const PARTNER_RANKS = ['一般パートナー', '一人前パートナー'] as const
+export type PartnerRank = (typeof PARTNER_RANKS)[number]
 
 /** 部門(例: 醸造部門)。チームをまとめる上位の階層 */
 export interface Department {
@@ -53,6 +58,8 @@ export interface Skill {
   important: boolean
   /** CCP・O-PRP に関連する業務。区分けの表示だけで、集計には使わない。v0.23 より前のスキルには無い */
   foodSafety?: boolean
+  /** アシスタント対象作業。チーム画面の「○」で付け外しする表示用の印(版は増やさない・集計しない) */
+  assistant?: boolean
   isActive: boolean
   /** 現在の版番号。内容(名称・作業内容・基準・コア・CCP/O-PRP)を変更するたびに +1 する */
   version: number

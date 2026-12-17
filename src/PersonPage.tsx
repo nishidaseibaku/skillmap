@@ -119,7 +119,7 @@ export function PersonPage({
         {view.required.length === 0 ? (
           <p className="empty">現所属に要求スキルが登録されていません。</p>
         ) : (
-          <SkillTable rows={view.required} personId={personId} onEvaluate={onEvaluate} showRequirement />
+          <SkillTable data={data} rows={view.required} personId={personId} onEvaluate={onEvaluate} showRequirement />
         )}
       </Fold>
 
@@ -127,7 +127,7 @@ export function PersonPage({
         {view.retained.length === 0 ? (
           <p className="empty">該当するスキルはありません。</p>
         ) : (
-          <SkillTable rows={view.retained} personId={personId} onEvaluate={onEvaluate} />
+          <SkillTable data={data} rows={view.retained} personId={personId} onEvaluate={onEvaluate} showTeams />
         )}
         {otherSkills.length > 0 && (
           <div className="add-skill">
@@ -464,21 +464,27 @@ function FoldBar() {
 }
 
 function SkillTable({
+  data,
   rows,
   personId,
   onEvaluate,
   showRequirement,
+  showTeams,
 }: {
+  data: Dataset
   rows: PersonSkillRow[]
   personId: string
   onEvaluate: (personId: string, skillId: string) => void
   showRequirement?: boolean
+  /** どこのチームのスキルかを出す(現所属外のスキル) */
+  showTeams?: boolean
 }) {
   return (
     <div className="table-wrap">
       <table className="list">
         <thead>
           <tr>
+            {showTeams && <th scope="col">チーム</th>}
             <th scope="col">スキル</th>
             <th scope="col">作業内容</th>
             <th scope="col">基準</th>
@@ -492,6 +498,19 @@ function SkillTable({
         <tbody>
           {rows.map((r) => (
             <tr key={r.skill.id}>
+              {showTeams && (
+                <td className="team-cell">
+                  {r.teams.length === 0 ? (
+                    <span className="muted">どのチームにもない</span>
+                  ) : (
+                    r.teams.map((o) => (
+                      <a key={o.id} href={teamHref(o.id)} className="team-link">
+                        {orgLabel(data, o)}
+                      </a>
+                    ))
+                  )}
+                </td>
+              )}
               <td>
                 {r.skill.name}
                 {r.skill.important && <span className="tag tag-important">コア</span>}
