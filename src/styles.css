@@ -290,11 +290,12 @@ tr.inactive td { color: var(--muted); }
 /* アシスタント対象作業: ○ を押して付け外し */
 .as-col { width: 64px; min-width: 64px; text-align: center; font-size: 11px; line-height: 1.2; }
 .as-toggle {
-  width: 32px; height: 28px; padding: 0; border: 1px dashed var(--muted); border-radius: 6px; background: none;
+  width: 32px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none;
   font-size: 18px; line-height: 1; color: var(--accent); cursor: pointer;
 }
-.as-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
-.as-toggle:hover:not(:disabled) { border-color: var(--accent); }
+.as-toggle[aria-pressed="true"] { font-weight: 700; }
+/* 枠は出さず、マウスを乗せたときだけ薄く色を付けて押せる場所を示す */
+.as-toggle:hover:not(:disabled) { background: var(--accent-soft); }
 .matrix .skill-col { left: 144px; }
 /* 頻度のプルダウン */
 .freq-col { width: 76px; min-width: 76px; text-align: center; }
