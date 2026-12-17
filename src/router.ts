@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 export type Route =
   | { page: 'team'; id?: string }
   | { page: 'person'; id: string }
-  | { page: 'trainings' }
+  | { page: 'trainings'; orgId?: string }
   | { page: 'licenses' }
   | { page: 'dashboard' }
 
@@ -11,7 +11,7 @@ export function parseHash(hash: string): Route {
   const [, page, id] = hash.replace(/^#/, '').split('/')
   if (page === 'person' && id) return { page: 'person', id: decodeURIComponent(id) }
   if (page === 'team') return { page: 'team', id: id ? decodeURIComponent(id) : undefined }
-  if (page === 'trainings') return { page: 'trainings' }
+  if (page === 'trainings') return { page: 'trainings', orgId: id ? decodeURIComponent(id) : undefined }
   if (page === 'licenses') return { page: 'licenses' }
   if (page === 'dashboard') return { page: 'dashboard' }
   return { page: 'team' }
@@ -20,6 +20,8 @@ export function parseHash(hash: string): Route {
 export const teamHref = (id: string) => `#/team/${encodeURIComponent(id)}`
 export const personHref = (id: string) => `#/person/${encodeURIComponent(id)}`
 export const trainingsHref = '#/trainings'
+/** 研修画面を、所属をそのチームに絞った状態で開く */
+export const trainingsOrgHref = (orgId: string) => `#/trainings/${encodeURIComponent(orgId)}`
 export const licensesHref = '#/licenses'
 export const dashboardHref = '#/dashboard'
 

@@ -217,7 +217,9 @@ export default function App({ user }: { user: User }) {
           <DashboardPage data={data} onSaved={toast} />
         ) : route.page === 'trainings' ? (
           <TrainingsPage
+            key={route.orgId ?? 'all'}
             data={data}
+            initialOrgId={route.orgId}
             onOpenCell={(personId, column, existing) =>
               setDialog({ kind: 'training', personId, courseId: column.course?.id, trainingId: existing?.id })
             }

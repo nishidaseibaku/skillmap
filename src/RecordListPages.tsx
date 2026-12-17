@@ -315,17 +315,20 @@ function LicenseChip({
 
 export function TrainingsPage({
   data,
+  initialOrgId,
   onOpenCell,
   onManageCourses,
   onToast,
 }: {
   data: Dataset
+  /** 最初に絞り込む所属(ダッシュボードから来たとき) */
+  initialOrgId?: string
   /** セルを押したとき。記録があればその記録の修正、無ければその研修の新規登録を開く */
   onOpenCell: (personId: string, column: TrainingColumn, existing: Training | undefined) => void
   onManageCourses: () => void
   onToast: (message: string) => void
 }) {
-  const [filter, setFilter] = useState<OrgFilter>('all')
+  const [filter, setFilter] = useState<OrgFilter>(initialOrgId ?? 'all')
   const [query, setQuery] = useState('')
   // 凡例の「推奨受講時期」「推奨時期を過ぎて未受講」を押すと、そのマスがある人だけに絞る
   const [alertFilter, setAlertFilter] = useState<'due' | 'overdue' | null>(null)

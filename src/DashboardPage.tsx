@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react'
 import { activeGoals, dashboard, goalMetricLabel, goalProgress, type Dashboard, type Dataset, type Ratio, type TeamDashboardRow } from './calc'
 import { GoalDialog } from './GoalDialog'
 import type { Goal } from './types'
-import { teamHref } from './router'
+import { teamHref, trainingsHref, trainingsOrgHref } from './router'
 import { today } from './ui'
 
 /**
@@ -61,11 +61,11 @@ export function DashboardPage({ data, onSaved }: { data: Dataset; onSaved: (mess
           全体（全チームの合計・在籍 {t.members}名）
         </h2>
         <div className="dash-tiles">
-          <Tile label="一人前比率" ratio={t.ichininmae} detail={`一人前パートナー ${t.ichininmae.num} / ${t.ichininmae.den}名`} />
+          <Tile href={trainingsHref} label="一人前比率" ratio={t.ichininmae} detail={`一人前パートナー ${t.ichininmae.num} / ${t.ichininmae.den}名`} />
           <Tile label="コア習得率" ratio={t.core} detail={`充足 ${t.core.num} / コア ${t.core.den}`} />
           <Tile label="適正人数を満たす項目" ratio={t.items} detail={`${t.items.num} / ${t.items.den} 項目`} />
           {t.trainings.map((tr) => (
-            <Tile key={tr.name} label={`${tr.name} 受講率`} ratio={tr.ratio} detail={`修了 ${tr.ratio.num} / 対象 ${tr.ratio.den}名`} />
+            <Tile href={trainingsHref} key={tr.name} label={`${tr.name} 受講率`} ratio={tr.ratio} detail={`修了 ${tr.ratio.num} / 対象 ${tr.ratio.den}名`} />
           ))}
         </div>
       </section>
@@ -170,19 +170,19 @@ function TeamRow({
       </th>
       <td className="num-col">{r.members}名</td>
       <td>
-        <RateCell ratio={r.ichininmae} detail={`${r.ichininmae.num} / ${r.ichininmae.den}名`} />
+        <RateCell href={trainingsOrgHref(r.org.id)} ratio={r.ichininmae} detail={`${r.ichininmae.num} / ${r.ichininmae.den}名`} />
       </td>
       <td>
-        <RateCell ratio={r.core} detail={`${r.core.num} / ${r.core.den}`} empty="コアなし" />
+        <RateCell href={teamHref(r.org.id)} ratio={r.core} detail={`${r.core.num} / ${r.core.den}`} empty="コアなし" />
       </td>
       <td>
-        <RateCell ratio={r.items} detail={`${r.items.num} / ${r.items.den} 項目`} empty="項目なし" />
+        <RateCell href={teamHref(r.org.id)} ratio={r.items} detail={`${r.items.num} / ${r.items.den} 項目`} empty="項目なし" />
       </td>
       {trainingNames.map((n) => {
         const tr = r.trainings.find((x) => x.name === n)
         return (
           <td key={n}>
-            <RateCell ratio={tr?.ratio ?? { num: 0, den: 0 }} detail={tr ? `${tr.ratio.num} / ${tr.ratio.den}名` : ''} empty="対象者なし" />
+            <RateCell href={trainingsOrgHref(r.org.id)} ratio={tr?.ratio ?? { num: 0, den: 0 }} detail={tr ? `${tr.ratio.num} / ${tr.ratio.den}名` : ''} empty="対象者なし" />
           </td>
         )
       })}
@@ -201,17 +201,17 @@ function TeamRow({
 }
 
 /** 割合を数字と細い棒で出す。分母が 0 なら empty の文言 */
-function RateCell({ ratio, detail, empty = '—' }: { ratio: Ratio; detail: string; empty?: string }) {
+function RateCell({ ratio, detail, empty = '—', href }: { ratio: Ratio; detail: string; empty?: string; href: string }) {
   if (ratio.rate === undefined) return <span className="muted dash-empty">{empty}</span>
   const pct = Math.round(ratio.rate * 100)
   return (
-    <div className="dash-rate">
+    <a className="dash-rate dash-link" href={href} title={href.startsWith('#/team') ? '押すとチームのスキルマップを開きます' : '押すと研修画面（このチームに絞り込み）を開きます'}>
       <span className="dash-rate-value">{pct}%</span>
       <span className="dash-bar" aria-hidden="true">
         <span style={{ width: `${pct}%` }} />
       </span>
       {detail && <small>{detail}</small>}
-    </div>
+    </a>
   )
 }
 
@@ -243,9 +243,9 @@ function GoalCard({ goal, dash, onEdit, compact }: { goal: Goal; dash: Dashboard
   )
 }
 
-function Tile({ label, ratio, detail }: { label: string; ratio: Ratio; detail: string }) {
-  return (
-    <div className="stat-card dash-tile">
+function Tile({ label, ratio, detail, href }: { label: string; ratio: Ratio; detail: string; href?: string }) {
+  const body = (
+    <>
       <span className="stat-label">{label}</span>
       <span className="stat-value">{ratio.rate === undefined ? '—' : `${Math.round(ratio.rate * 100)}%`}</span>
       {ratio.rate !== undefined && (
@@ -254,6 +254,13 @@ function Tile({ label, ratio, detail }: { label: string; ratio: Ratio; detail: s
         </div>
       )}
       {(detail || !ratio.den) && <small>{ratio.den ? detail : 'データなし'}</small>}
-    </div>
+    </>
+  )
+  return href ? (
+    <a className="stat-card dash-tile dash-link" href={href} title="押すと研修画面を開きます">
+      {body}
+    </a>
+  ) : (
+    <div className="stat-card dash-tile">{body}</div>
   )
 }
