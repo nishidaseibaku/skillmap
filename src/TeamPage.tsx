@@ -33,6 +33,7 @@ export function TeamPage({
   onEditSkill,
   onManageTabs,
   onAddPerson,
+  onImportExcel,
   onToast,
 }: {
   data: Dataset
@@ -43,6 +44,7 @@ export function TeamPage({
   onEditSkill: (requirementId: string) => void
   onManageTabs: () => void
   onAddPerson: () => void
+  onImportExcel: () => void
   onToast: (message: string) => void
 }) {
   const [dragId, setDragId] = useState<string>()
@@ -186,6 +188,9 @@ export function TeamPage({
           </p>
         </div>
         <div className="head-actions">
+          <button type="button" className="btn" onClick={onImportExcel}>
+            Excel から取り込む
+          </button>
           <button type="button" className="btn" onClick={onAddPerson}>
             氏名を追加
           </button>

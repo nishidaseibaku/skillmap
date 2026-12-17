@@ -5,6 +5,7 @@ import type {
   Level,
   LicenseType,
   Goal,
+  Frequency,
   Org,
   Person,
   PersonLicense,
@@ -16,6 +17,7 @@ import type {
   TrainingCourse,
   TrainingStatus,
 } from './types'
+import { FREQUENCIES } from './types'
 
 export interface Dataset {
   persons: Person[]
@@ -1162,4 +1164,253 @@ export function parseRoster(data: Dataset, text: string): RosterPlan {
     })
   })
   return { entries, errors }
+}
+
+// ---- Excel のスキルマップの貼り付け取込 ----
+
+/** Excel からコピーした表(タブ区切り)を読む。改行を含むセルは "…" で囲まれ、" は "" になっている */
+export function parseTsv(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  let i = 0
+  const s = text.replace(/\r\n?/g, '\n')
+  while (i < s.length) {
+    const ch = s[i]
+    if (quoted) {
+      if (ch === '"' && s[i + 1] === '"') {
+        cell += '"'
+        i += 2
+        continue
+      }
+      if (ch === '"') {
+        quoted = false
+        i++
+        continue
+      }
+      cell += ch
+      i++
+      continue
+    }
+    if (ch === '"' && cell === '') {
+      quoted = true
+      i++
+      continue
+    }
+    if (ch === '\t') {
+      row.push(cell)
+      cell = ''
+    } else if (ch === '\n') {
+      row.push(cell)
+      rows.push(row)
+      row = []
+      cell = ''
+    } else {
+      cell += ch
+    }
+    i++
+  }
+  if (cell !== '' || row.length) {
+    row.push(cell)
+    rows.push(row)
+  }
+  return rows
+}
+
+export interface SkillImportPerson {
+  name: string
+  /** 同じ名前の在籍者。いなければ新しく登録してこのチームに配属する */
+  person?: Person
+  /** 'team': このチームの在籍者 / 'other': 別のチームの在籍者 / 'new': 新しく登録 */
+  status: 'team' | 'other' | 'new'
+}
+
+export interface SkillImportRow {
+  /** 入力の行番号(1始まり) */
+  line: number
+  name: string
+  workContent: string
+  criteria: string
+  frequency: Frequency | null
+  requiredCount: number
+  /** 人(people の添字)ごとのレベル。「－」や空欄は入れない */
+  levels: Map<number, Level>
+  /** 同じスキル(作業工程・内容・基準が同じ)がチームにあれば、その要求とスキル */
+  existing?: { requirement: Requirement; skill: Skill }
+}
+
+export interface SkillImportPlan {
+  people: SkillImportPerson[]
+  rows: SkillImportRow[]
+  errors: string[]
+  /** 取り込めるが知らせておくこと */
+  warnings: string[]
+}
+
+const squash = (s: string) => s.replace(/[\s　]+/g, '')
+const oneLine = (s: string) =>
+  s
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .join('\n')
+
+const LEVEL_CHARS: Record<string, Level> = { '1': 1, '2': 2, '3': 3, '4': 4, '１': 1, '２': 2, '３': 3, '４': 4 }
+const BLANK_MARKS = new Set(['', '-', '－', 'ー', '―', '‐', '—'])
+
+/**
+ * Excel のスキルマップ(見出し「作業工程」「作業(スキル)内容」「作業(スキル)基準」「頻度」「適正人数」… と氏名の列)を読む。
+ * 結合セルは貼り付けると2行目以降が空欄になるので、作業工程は上の値を引き継ぐ(作業内容も、同じ作業工程の中では引き継ぐ)。
+ * 「適性人数クリア」「現在習得人数」は計算した値なので読まない。マスの「－」と空欄は未評価として何も登録しない。
+ */
+export function parseSkillImport(data: Dataset, orgId: string, text: string): SkillImportPlan {
+  const errors: string[] = []
+  const warnings: string[] = []
+  const table = parseTsv(text)
+  const headIndex = table.findIndex((r) => r.some((c) => squash(c) === '作業工程'))
+  if (headIndex < 0) {
+    return {
+      people: [],
+      rows: [],
+      errors: text.trim() ? ['見出しの行（作業工程・作業(スキル)内容・作業(スキル)基準…）も含めてコピーしてください'] : [],
+      warnings,
+    }
+  }
+  const head = table[headIndex].map(squash)
+  const col = (pred: (h: string) => boolean) => head.findIndex(pred)
+  const cName = col((h) => h === '作業工程')
+  const cContent = col((h) => h.includes('内容'))
+  const cCriteria = col((h) => h.includes('基準'))
+  const cFreq = col((h) => h === '頻度')
+  const cCount = col((h) => h === '適正人数')
+  const known = [cName, cContent, cCriteria, cFreq, cCount, col((h) => h.includes('クリア')), col((h) => h.includes('習得人数'))]
+  if (cCriteria < 0) errors.push('「作業(スキル)基準」の列が見つかりません')
+  const firstPersonCol = Math.max(...known) + 1
+
+  // 見出しの下の、作業工程・基準が空の行は氏名の行(「氏名」の結合セルの下に名前が並ぶ)
+  const names = new Map<number, string>()
+  let i = headIndex + 1
+  const isText = (r: string[], c: number) => c >= 0 && (r[c] ?? '').trim() !== ''
+  while (i < table.length && !isText(table[i], cName) && !isText(table[i], cCriteria) && !isText(table[i], cContent)) {
+    table[i].forEach((c, j) => {
+      const n = c.trim().replace(/[\s　]+/g, ' ')
+      if (j >= firstPersonCol && n && n !== '氏名') names.set(j, n)
+    })
+    i++
+  }
+  // 見出し行に直接名前を書いている形にも対応する
+  table[headIndex].forEach((c, j) => {
+    const n = c.trim().replace(/[\s　]+/g, ' ')
+    if (j >= firstPersonCol && n && n !== '氏名' && !names.has(j)) names.set(j, n)
+  })
+  const personCols = [...names.keys()].sort((a, b) => a - b)
+  if (personCols.length === 0) warnings.push('氏名の列が見つかりませんでした。スキルだけを取り込みます（氏名の行も含めてコピーすると評価も取り込めます）')
+
+  const members = new Set(activeMembers(data.persons, data.assignments, orgId).map((p) => p.id))
+  const activePersons = data.persons.filter((p) => p.isActive)
+  const people: SkillImportPerson[] = []
+  const seenNames = new Set<string>()
+  const personIndexByCol = new Map<number, number>()
+  for (const c of personCols) {
+    const name = names.get(c)!
+    if (seenNames.has(name)) {
+      errors.push(`氏名「${name}」が2回あります`)
+      continue
+    }
+    seenNames.add(name)
+    const same = activePersons.filter((p) => p.name.replace(/[\s　]+/g, ' ') === name)
+    const person = same.find((p) => members.has(p.id)) ?? same[0]
+    personIndexByCol.set(c, people.length)
+    people.push({ name, person, status: !person ? 'new' : members.has(person.id) ? 'team' : 'other' })
+  }
+
+  const existingRows = teamSkillRows(data, orgId)
+  const key = (n: string, w: string, c: string) => [n, w, c].map(squash).join('|')
+  const existingByKey = new Map(existingRows.map((r) => [key(r.skill.name, r.skill.workContent ?? '', r.skill.criteria), r]))
+  const rows: SkillImportRow[] = []
+  const seenKeys = new Map<string, number>()
+  let lastName = ''
+  let lastContent = ''
+  for (; i < table.length; i++) {
+    const r = table[i]
+    const line = i + 1
+    const cell = (c: number) => (c >= 0 ? oneLine(r[c] ?? '') : '')
+    const rawName = cell(cName)
+    const rawContent = cell(cContent)
+    const criteria = cell(cCriteria)
+    const hasLevel = personCols.some((c) => !BLANK_MARKS.has((r[c] ?? '').trim()))
+    if (!rawName && !rawContent && !criteria && !hasLevel) continue
+    if (rawName) {
+      if (rawName !== lastName) lastContent = ''
+      lastName = rawName
+    }
+    if (rawContent) lastContent = rawContent
+    const name = lastName
+    const workContent = lastContent
+    if (!name) {
+      errors.push(`${line}行目: 作業工程が空です`)
+      continue
+    }
+    const freqRaw = squash(cell(cFreq))
+    const frequency = (FREQUENCIES as readonly string[]).includes(freqRaw) ? (freqRaw as Frequency) : null
+    if (freqRaw && !frequency) warnings.push(`${line}行目: 頻度「${freqRaw}」は日次・週次・月次・随時ではないので空欄にします`)
+    const countRaw = squash(cell(cCount)).replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
+    let requiredCount = 0
+    if (countRaw) {
+      const n = Number(countRaw)
+      if (Number.isInteger(n) && n >= 0) requiredCount = n
+      else errors.push(`${line}行目: 適正人数「${countRaw}」は0以上の整数ではありません`)
+    }
+    const levels = new Map<number, Level>()
+    for (const c of personCols) {
+      const v = (r[c] ?? '').trim()
+      if (BLANK_MARKS.has(v)) continue
+      const lv = LEVEL_CHARS[v]
+      const idx = personIndexByCol.get(c)
+      if (!lv) errors.push(`${line}行目「${names.get(c)}」: 「${v}」はレベル（1〜4）ではありません`)
+      else if (idx !== undefined) levels.set(idx, lv)
+    }
+    const k = key(name, workContent, criteria)
+    const dup = seenKeys.get(k)
+    if (dup !== undefined) {
+      errors.push(`${line}行目: ${dup}行目と同じスキル（作業工程・内容・基準が同じ）です`)
+      continue
+    }
+    seenKeys.set(k, line)
+    const ex = existingByKey.get(k)
+    rows.push({
+      line,
+      name,
+      workContent,
+      criteria,
+      frequency,
+      requiredCount,
+      levels,
+      existing: ex ? { requirement: ex.requirement, skill: ex.skill } : undefined,
+    })
+  }
+  if (people.some((p) => p.status === 'other')) {
+    warnings.push('別のチームに所属している人がいます。評価は登録しますが、このチームの表には出ません（移すときは「名簿をまとめて登録」を使ってください）')
+  }
+  return { people, rows, errors, warnings }
+}
+
+/** 取り込みで新しく追加する評価(今のレベルと同じマスは追加しない) */
+export function skillImportAssessments(
+  data: Dataset,
+  plan: SkillImportPlan,
+): { rowIndex: number; personIndex: number; level: Level }[] {
+  const out: { rowIndex: number; personIndex: number; level: Level }[] = []
+  plan.rows.forEach((row, rowIndex) => {
+    row.levels.forEach((level, personIndex) => {
+      const person = plan.people[personIndex]?.person
+      if (person && row.existing) {
+        const cur = currentAssessment(data.assessments, person.id, row.existing.skill.id)
+        if (cur?.level === level) return
+      }
+      out.push({ rowIndex, personIndex, level })
+    })
+  })
+  return out
 }

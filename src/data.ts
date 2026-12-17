@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore'
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
-import type { Dataset, RosterEntry } from './calc'
+import { skillImportAssessments, type Dataset, type RosterEntry, type SkillImportPlan } from './calc'
 import type { Assessment, Certificate, Frequency, Goal, Level, PartnerRank, Skill } from './types'
 
 const NAMES = [
@@ -561,6 +561,101 @@ export async function registerRoster(
   }
   if (ops > 0) await batch.commit()
   await touchOrgs(touched)
+  return result
+}
+
+/**
+ * Excel のスキルマップを取り込む。
+ * - 新しい人は人財を作り、このチームに配属する
+ * - 新しいスキルは版1を作り、このチームの要求スキルとして末尾に追加する(コア・CCP/O-PRP は付けない)
+ * - すでにあるスキルは頻度と適正人数を更新する(内容は同じなので版は増やさない)
+ * - 評価は今のレベルと違うマスだけ追記する(評価者は空欄、根拠は「Excel から取込」)
+ * 書込みが多いときは 400 件ずつに分けて保存する。
+ */
+export async function registerSkillImport(
+  data: Dataset,
+  orgId: string,
+  plan: SkillImportPlan,
+  assessedOn: string,
+): Promise<{ newPeople: number; newSkills: number; updatedSkills: number; assessments: number }> {
+  const result = { newPeople: 0, newSkills: 0, updatedSkills: 0, assessments: 0 }
+  let batch = writeBatch(db)
+  let ops = 0
+  const step = async (n = 1) => {
+    ops += n
+    if (ops >= 400) {
+      await batch.commit()
+      batch = writeBatch(db)
+      ops = 0
+    }
+  }
+  const now = Date.now()
+  const personIds = plan.people.map((p) => p.person?.id)
+  for (const [i, p] of plan.people.entries()) {
+    if (p.person) continue
+    const ref = doc(collection(db, 'persons'))
+    batch.set(ref, { empNo: '', name: p.name, employmentType: '', isActive: true })
+    batch.set(doc(collection(db, 'assignments')), { personId: ref.id, orgId, startDate: assessedOn, endDate: null })
+    personIds[i] = ref.id
+    result.newPeople++
+    await step(2)
+  }
+  let order = Math.max(0, ...data.requirements.filter((r) => r.orgId === orgId && r.isActive).map((r) => r.order ?? 0))
+  const skillIds: string[] = []
+  const versions: number[] = []
+  for (const row of plan.rows) {
+    if (row.existing) {
+      const { skill, requirement } = row.existing
+      skillIds.push(skill.id)
+      versions.push(skill.version)
+      if ((skill.frequency ?? null) !== row.frequency) {
+        batch.update(doc(db, 'skills', skill.id), { frequency: row.frequency })
+        await step()
+      }
+      if (requirement.requiredCount !== row.requiredCount) {
+        batch.update(doc(db, 'requirements', requirement.id), { requiredCount: row.requiredCount })
+        await step()
+      }
+      result.updatedSkills++
+      continue
+    }
+    const content = { name: row.name, workContent: row.workContent, criteria: row.criteria, important: false, foodSafety: false }
+    const ref = doc(collection(db, 'skills'))
+    batch.set(ref, { ...content, frequency: row.frequency, isActive: true, version: 1 })
+    batch.set(doc(collection(db, 'skillVersions')), { skillId: ref.id, version: 1, ...content, createdAt: now })
+    batch.set(doc(collection(db, 'requirements')), {
+      orgId,
+      skillId: ref.id,
+      requiredCount: row.requiredCount,
+      masteryLevel: MASTERY_LEVEL,
+      isActive: true,
+      order: ++order,
+      tabId: null,
+    })
+    skillIds.push(ref.id)
+    versions.push(1)
+    result.newSkills++
+    await step(3)
+  }
+  for (const a of skillImportAssessments(data, plan)) {
+    const personId = personIds[a.personIndex]
+    if (!personId) continue
+    batch.set(doc(collection(db, 'assessments')), {
+      personId,
+      skillId: skillIds[a.rowIndex],
+      level: a.level,
+      assessedOn,
+      assessor: '',
+      basis: 'Excel から取込',
+      skillVersion: versions[a.rowIndex],
+      createdAt: Date.now(),
+      serverCreatedAt: serverTimestamp(),
+    })
+    result.assessments++
+    await step()
+  }
+  if (ops > 0) await batch.commit()
+  await touchOrgs([orgId])
   return result
 }
 

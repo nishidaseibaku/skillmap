@@ -1,0 +1,160 @@
+import { useState } from 'react'
+import { orgLabel, parseSkillImport, skillImportAssessments, type Dataset } from './calc'
+import { registerSkillImport } from './data'
+import { Dialog, today } from './ui'
+
+const PERSON_LABEL = { team: 'このチーム', other: '別のチーム', new: '新規' } as const
+
+/**
+ * Excel で作ったスキルマップを、コピーして貼り付けるだけでこのチームに取り込む。
+ * スキル(作業工程・作業内容・基準・頻度・適正人数)、氏名、各マスのレベルを読む。
+ */
+export function SkillImportDialog({
+  data,
+  orgId,
+  onClose,
+  onSaved,
+}: {
+  data: Dataset
+  orgId: string
+  onClose: () => void
+  onSaved: (message: string) => void
+}) {
+  const org = data.orgs.find((o) => o.id === orgId)
+  const [text, setText] = useState('')
+  const [assessedOn, setAssessedOn] = useState(today())
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+
+  const plan = parseSkillImport(data, orgId, text)
+  const adds = skillImportAssessments(data, plan)
+  const newSkills = plan.rows.filter((r) => !r.existing).length
+  const canSave = plan.rows.length > 0 && plan.errors.length === 0 && !!assessedOn && !saving
+
+  async function save() {
+    if (!canSave) return
+    setSaving(true)
+    setError(undefined)
+    try {
+      const r = await registerSkillImport(data, orgId, plan, assessedOn)
+      onSaved(
+        `Excel から取り込みました（スキル 新規 ${r.newSkills}件・更新 ${r.updatedSkills}件、評価 ${r.assessments}件` +
+          (r.newPeople ? `、新しい人 ${r.newPeople}名` : '') +
+          '）',
+      )
+      onClose()
+    } catch (err) {
+      setError(`取り込めませんでした。入力内容はそのまま残っています。もう一度お試しください。(${(err as Error).message})`)
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog title={`Excel から取り込む（${orgLabel(data, org)}）`} onClose={onClose} wide>
+      <p className="hint">
+        Excel のスキルマップを、<b>見出しの行（作業工程・作業(スキル)内容・作業(スキル)基準・頻度・適正人数…）と氏名の行から、最後のスキルの行まで</b>
+        まとめて選んでコピーし、下の欄に貼り付けてください。結合したセルもそのまま貼り付けて大丈夫です。
+      </p>
+      <div className="field">
+        <label htmlFor="import-text">貼り付け</label>
+        <textarea
+          id="import-text"
+          rows={8}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          spellCheck={false}
+          placeholder="ここに Excel からコピーした表を貼り付けます（Ctrl+V）"
+          className="import-text"
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="import-date">評価日</label>
+        <input id="import-date" type="date" value={assessedOn} onChange={(e) => setAssessedOn(e.target.value)} style={{ width: 'auto' }} />
+        <p className="hint">各マスのレベルは、この日付の評価として登録します（評価者は空欄、根拠は「Excel から取込」）。</p>
+      </div>
+
+      {(plan.rows.length > 0 || plan.people.length > 0) && (
+        <section className="import-preview" aria-labelledby="import-preview-title">
+          <h3 id="import-preview-title">
+            取り込む内容：スキル {plan.rows.length}件（新規 {newSkills}・更新 {plan.rows.length - newSkills}）、氏名 {plan.people.length}名、評価 {adds.length}件
+          </h3>
+          {plan.people.length > 0 && (
+            <p className="import-people">
+              {plan.people.map((p) => (
+                <span key={p.name} className="import-person">
+                  {p.name} <span className={`roster-tag import-${p.status}`}>{PERSON_LABEL[p.status]}</span>
+                </span>
+              ))}
+            </p>
+          )}
+          <div className="table-wrap import-table-wrap">
+            <table className="import-table">
+              <thead>
+                <tr>
+                  <th scope="col">作業工程</th>
+                  <th scope="col">作業内容</th>
+                  <th scope="col">基準</th>
+                  <th scope="col">頻度</th>
+                  <th scope="col">適正人数</th>
+                  {plan.people.map((p) => (
+                    <th key={p.name} scope="col" className="import-level">
+                      {p.name}
+                    </th>
+                  ))}
+                  <th scope="col"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.rows.map((r) => (
+                  <tr key={r.line}>
+                    <td>{r.name}</td>
+                    <td>{r.workContent}</td>
+                    <td className="import-criteria">{r.criteria}</td>
+                    <td>{r.frequency ?? '—'}</td>
+                    <td className="num-col">{r.requiredCount}</td>
+                    {plan.people.map((p, i) => (
+                      <td key={p.name} className="import-level">
+                        {r.levels.get(i) ?? '－'}
+                      </td>
+                    ))}
+                    <td>
+                      <span className={`roster-tag ${r.existing ? 'import-team' : 'import-new'}`}>{r.existing ? '更新' : '新規'}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <p className="hint">
+        すでにこのチームにある同じスキル（作業工程・内容・基準が同じ）は新しく作らず、頻度と適正人数を更新し、レベルが変わったマスだけ評価を追加します（評価の履歴は残ります）。
+        「－」と空欄のマスは何も登録しません。コアスキルと CCP/O-PRP は取り込み後にチーム画面でチェックしてください。
+      </p>
+      {plan.warnings.map((w) => (
+        <p key={w} className="warn-text">
+          {w}
+        </p>
+      ))}
+      {plan.errors.map((e) => (
+        <p key={e} className="error-text">
+          {e}
+        </p>
+      ))}
+      {error && (
+        <p className="error-box" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="dialog-actions">
+        <button type="button" className="btn" onClick={onClose} disabled={saving}>
+          キャンセル
+        </button>
+        <button type="button" className="btn primary" onClick={save} disabled={!canSave}>
+          {saving ? '取り込み中…' : '取り込む'}
+        </button>
+      </div>
+    </Dialog>
+  )
+}

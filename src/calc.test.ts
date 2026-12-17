@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -747,5 +747,55 @@ describe('parseRoster', () => {
     expect(plan.errors[0]).toContain('複数の部門')
     expect(plan.errors[1]).toContain('2行目と同じ人')
     expect(plan.errors[2]).toContain('見つかりません')
+  })
+})
+
+describe('parseTsv', () => {
+  it('タブ区切りと、" で囲まれた改行入りのセルを読む', () => {
+    expect(parseTsv('a\t"x\ny ""z"""\tb\r\nc\t\td\n')).toEqual([
+      ['a', 'x\ny "z"', 'b'],
+      ['c', '', 'd'],
+    ])
+  })
+})
+
+describe('parseSkillImport', () => {
+  const t = (rows: string[][]) => rows.map((r) => r.map((c) => (c.includes('\n') ? `"${c}"` : c)).join('\t')).join('\n')
+  const excel = t([
+    ['作業工程', '作業(スキル)内容', '作業(スキル)基準', '頻度', '適性\n人数\nクリア', '適正\n人数', '現在\n習得\n人数', '氏名', '', ''],
+    ['', '', '', '', '', '', '', 'A', 'B', '新人'],
+    ['基礎教育計画', '', '教育計画に沿ったカリキュラムを履修している', '随時', '×', '4', '3', '2', '4', '－'],
+    ['クラフトライン', '保守・機能改善', '各種マスタ設定\n業者と相談', '随時', '○', '2', '2', '4', '4', '-'],
+    ['', '運用フロー', '食品部門の運用フローを理解\nしている', '随時', '○', '2', '2', '4', '3', '2'],
+    ['', '', '醸造部門の運用フローを理解している', '週次', '○', '2', '2', '4', '', ''],
+    ['', '', '', '', '', '', '', '', '', ''],
+  ])
+  it('結合セルの空欄を引き継ぎ、氏名・頻度・適正人数・レベルを読む', () => {
+    const d = base()
+    const plan = parseSkillImport(d, 'o1', excel)
+    expect(plan.errors).toEqual([])
+    expect(plan.people.map((p) => [p.name, p.status])).toEqual([['A', 'team'], ['B', 'team'], ['新人', 'new']])
+    expect(plan.rows.map((r) => [r.line, r.name, r.workContent, r.criteria, r.frequency, r.requiredCount, [...r.levels]])).toEqual([
+      [3, '基礎教育計画', '', '教育計画に沿ったカリキュラムを履修している', '随時', 4, [[0, 2], [1, 4]]],
+      [4, 'クラフトライン', '保守・機能改善', '各種マスタ設定\n業者と相談', '随時', 2, [[0, 4], [1, 4]]],
+      [5, 'クラフトライン', '運用フロー', '食品部門の運用フローを理解\nしている', '随時', 2, [[0, 4], [1, 3], [2, 2]]],
+      [6, 'クラフトライン', '運用フロー', '醸造部門の運用フローを理解している', '週次', 2, [[0, 4]]],
+    ])
+  })
+  it('同じスキルがあれば更新扱いにし、今と同じレベルの評価は追加しない', () => {
+    const d = base()
+    d.skills.push({ id: 's9', name: 'クラフトライン', workContent: '保守・機能改善', criteria: '各種マスタ設定\n業者と相談', important: false, isActive: true, version: 1 })
+    d.requirements.push({ id: 'r9', orgId: 'o1', skillId: 's9', requiredCount: 1, masteryLevel: 3, isActive: true })
+    d.assessments = [assess({ personId: 'p1', skillId: 's9', level: 4 })]
+    const plan = parseSkillImport(d, 'o1', excel)
+    expect(plan.rows[1].existing?.skill.id).toBe('s9')
+    const adds = skillImportAssessments(d, plan).filter((a) => a.rowIndex === 1)
+    expect(adds).toEqual([{ rowIndex: 1, personIndex: 1, level: 4 }])
+  })
+  it('見出しが無い・レベル以外の値はエラーにする', () => {
+    const d = base()
+    expect(parseSkillImport(d, 'o1', 'a\tb').errors[0]).toContain('見出し')
+    const bad = excel.replace('2\t4\t－', '○\t4\t－')
+    expect(parseSkillImport(d, 'o1', bad).errors[0]).toContain('レベル（1〜4）ではありません')
   })
 })
