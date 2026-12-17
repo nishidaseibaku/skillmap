@@ -17,9 +17,9 @@ import {
   teamTabs,
   type Dataset,
 } from './calc'
-import { reorderRequirements, setSkillAssistant, setSkillCore, setSkillFoodSafety, touchOrgs } from './data'
+import { reorderRequirements, setSkillAssistant, setSkillCore, setSkillFoodSafety, setSkillFrequency, touchOrgs } from './data'
 import { personHref } from './router'
-import type { Skill } from './types'
+import { FREQUENCIES, type Frequency, type Skill } from './types'
 import { LevelBadge, StatCards, Unrated } from './ui'
 
 /** 雇用区分の切り替え。現時点ではどちらを選んでも同じ表示(区分ごとの表示は今後の対応) */
@@ -75,7 +75,7 @@ export function TeamPage({
   // 並び替えは同じまとまり(タブ)の中だけ。別のタブへ移すときはスキルの編集画面でタブを選ぶ
   const groupOf = new Map(groups.flatMap((g, gi) => g.rows.map((r) => [r.requirement.id, gi] as const)))
   const sameGroup = (a: string, b: string) => groupOf.get(a) === groupOf.get(b)
-  const columnCount = 9 + members.length
+  const columnCount = 10 + members.length
 
   // 並び順はチーム全体で1つ。タブで絞り込んでいても、全体の並びの中で動かして保存する
   function persist(next: string[]) {
@@ -112,6 +112,16 @@ export function TeamPage({
       () => setSkillAssistant(skill.id, next).then(() => skill.version),
       next ? `「${skill.name}」をアシスタント対象作業にしました` : `「${skill.name}」をアシスタント対象作業から外しました`,
       'アシスタント対象作業',
+    )
+  }
+
+  async function changeFrequency(skill: Skill, value: string) {
+    const frequency = value === '' ? null : (value as Frequency)
+    await saveFlag(
+      skill,
+      () => setSkillFrequency(skill.id, frequency).then(() => skill.version),
+      frequency ? `「${skill.name}」の頻度を${frequency}にしました` : `「${skill.name}」の頻度を消しました`,
+      '頻度',
     )
   }
 
@@ -268,21 +278,24 @@ export function TeamPage({
                       <br />
                       O-PRP
                     </th>
-                    <th className="sticky-col as-col" scope="col" title="アシスタント対象作業に ○ を付けます（押すたびに付け外し）">
-                      アシスタ
-                      <br />
-                      ント対象
-                    </th>
                     <th className="sticky-col skill-col" scope="col">
                       スキル
                     </th>
                     <th scope="col">作業内容</th>
                     <th scope="col">基準</th>
+                    <th scope="col" className="freq-col">
+                      頻度
+                    </th>
                     <th scope="col" className="num-col">
                       適正人数
                     </th>
                     <th scope="col" className="num-col" title="評価3以上の人数">
                       習得人数
+                    </th>
+                    <th scope="col" className="as-col" title="アシスタント対象作業に ○ を付けます（押すたびに付け外し）">
+                      アシスタ
+                      <br />
+                      ント対象
                     </th>
                     {members.map((m) => (
                       <th key={m.id} scope="col" className="member-col">
@@ -324,7 +337,7 @@ export function TeamPage({
                         aria-label={`${r.skill.name}${r.skill.workContent ? `（${r.skill.workContent}）` : ''}。Enterで編集`}
                         onClick={(e) => {
                           // チェックボックス・並び替え・評価セル・まとめたスキル名のセルは除く
-                          if ((e.target as Element).closest('button, input, a, .cell-td, .skill-merged, .work-merged')) return
+                          if ((e.target as Element).closest('button, input, select, a, .cell-td, .skill-merged, .work-merged')) return
                           onEditSkill(id)
                         }}
                         onKeyDown={(e) => {
@@ -381,19 +394,6 @@ export function TeamPage({
                             onChange={(e) => toggleFoodSafety(r.skill, e.target.checked)}
                           />
                         </td>
-                        <td className="sticky-col as-col">
-                          <button
-                            type="button"
-                            className="as-toggle"
-                            aria-pressed={r.skill.assistant ?? false}
-                            disabled={savingCore.has(r.skill.id)}
-                            aria-label={`${r.skill.name}をアシスタント対象作業にする`}
-                            title={r.skill.assistant ? '押すと ○ を外します' : '押すと ○ を付けます'}
-                            onClick={() => toggleAssistant(r.skill)}
-                          >
-                            {r.skill.assistant ? '○' : ''}
-                          </button>
-                        </td>
                         {span > 0 && (
                           <th className={`sticky-col skill-col${span > 1 ? ' skill-merged' : ''}`} scope="row" rowSpan={span}>
                             <div className="skill-cell">
@@ -416,10 +416,39 @@ export function TeamPage({
                           </td>
                         )}
                         <td className="criteria-cell">{r.skill.criteria}</td>
+                        <td className="freq-col">
+                          <select
+                            className="freq-select"
+                            value={r.skill.frequency ?? ''}
+                            disabled={savingCore.has(r.skill.id)}
+                            aria-label={`${r.skill.name}の頻度`}
+                            onChange={(e) => void changeFrequency(r.skill, e.target.value)}
+                          >
+                            <option value="">—</option>
+                            {FREQUENCIES.map((f) => (
+                              <option key={f} value={f}>
+                                {f}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
                         <td className="num-col">{r.requirement.requiredCount}人</td>
                         <td className={`num-col${r.shortage > 0 ? ' num-short' : ''}`}>
                           {r.masteredCount}人
                           {r.shortage > 0 && <small>（{r.shortage}人不足）</small>}
+                        </td>
+                        <td className="as-col">
+                          <button
+                            type="button"
+                            className="as-toggle"
+                            aria-pressed={r.skill.assistant ?? false}
+                            disabled={savingCore.has(r.skill.id)}
+                            aria-label={`${r.skill.name}をアシスタント対象作業にする`}
+                            title={r.skill.assistant ? '押すと ○ を外します' : '押すと ○ を付けます'}
+                            onClick={() => toggleAssistant(r.skill)}
+                          >
+                            {r.skill.assistant ? '○' : ''}
+                          </button>
                         </td>
                         {members.map((m) => {
                           const cur = currentAssessment(data.assessments, m.id, r.skill.id)

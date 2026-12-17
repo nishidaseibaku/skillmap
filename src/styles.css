@@ -289,14 +289,16 @@ tr.inactive td { color: var(--muted); }
 .matrix .fs-col { left: 80px; }
 /* アシスタント対象作業: ○ を押して付け外し */
 .as-col { width: 64px; min-width: 64px; text-align: center; font-size: 11px; line-height: 1.2; }
-.matrix .as-col { left: 144px; }
 .as-toggle {
   width: 32px; height: 28px; padding: 0; border: 1px dashed var(--muted); border-radius: 6px; background: none;
   font-size: 18px; line-height: 1; color: var(--accent); cursor: pointer;
 }
 .as-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
 .as-toggle:hover:not(:disabled) { border-color: var(--accent); }
-.matrix .skill-col { left: 208px; }
+.matrix .skill-col { left: 144px; }
+/* 頻度のプルダウン */
+.freq-col { width: 76px; min-width: 76px; text-align: center; }
+.freq-select { font-size: 12px; padding: 2px 4px; min-height: 0; }
 .core-mark { font-weight: 700; color: var(--accent); }
 .link-btn {
   background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--accent);

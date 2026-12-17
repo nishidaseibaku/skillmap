@@ -15,6 +15,9 @@ export interface Person {
   partnerRank?: PartnerRank | null
 }
 
+export const FREQUENCIES = ['日次', '週次', '月次', '随時'] as const
+export type Frequency = (typeof FREQUENCIES)[number]
+
 export const PARTNER_RANKS = ['一般パートナー', '一人前パートナー'] as const
 export type PartnerRank = (typeof PARTNER_RANKS)[number]
 
@@ -60,6 +63,8 @@ export interface Skill {
   foodSafety?: boolean
   /** アシスタント対象作業。チーム画面の「○」で付け外しする表示用の印(版は増やさない・集計しない) */
   assistant?: boolean
+  /** 作業の頻度(日次・週次・月次・随時)。チーム画面のプルダウンで選ぶ表示用の項目(版は増やさない・集計しない) */
+  frequency?: Frequency | null
   isActive: boolean
   /** 現在の版番号。内容(名称・作業内容・基準・コア・CCP/O-PRP)を変更するたびに +1 する */
   version: number
