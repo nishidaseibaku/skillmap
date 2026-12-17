@@ -648,7 +648,8 @@ function addMonths(ym: string, n: number): string {
 
 /**
  * 推奨受講時期を設定した研修(SA・SC・SGA など)の進捗表。研修画面の表示対象(所属の絞り込み)の人で数える。
- * 研修の列の並び順と同じ順。推奨受講時期が無い研修は出さない
+ * 研修の列の並び順と同じ順。推奨受講時期が無い研修は出さない。
+ * 必ず受ける研修なので、対象者は推奨時期に入っている人と推奨時期を過ぎた人(過ぎて未受講の人も数える)
  */
 export function trainingSummary(data: Dataset, matrix: TrainingMatrix, todayIso: string): TrainingSummary {
   const thisMonth = todayIso.slice(0, 7)
@@ -666,7 +667,10 @@ export function trainingSummary(data: Dataset, matrix: TrainingMatrix, todayIso:
               .map((t) => t.personId),
           ).size,
       )
-      const targets = rows.filter((r) => recommendationPhase(col.course, r.person.yearsOfService) === 'in')
+      const targets = rows.filter((r) => {
+        const phase = recommendationPhase(col.course, r.person.yearsOfService)
+        return phase === 'in' || phase === 'past'
+      })
       const done = targets.filter((r) => {
         const t = r.cells.get(col.name)
         return t !== undefined && trainingStatus(t, todayIso) === '修了'
@@ -910,7 +914,7 @@ export interface TeamDashboardRow {
   /** 適正人数を満たしている項目 / 項目数 */
   items: Ratio
   /** 推奨研修(SA・SC・SGA など推奨受講時期のある研修)ごとの受講率: 対象者のうち修了 / 対象者。
-   *  必ず受ける研修なので、推奨時期に入っている人に加えて推奨時期を過ぎた人も対象者に数える */
+   *  対象者は研修画面の「推奨研修の進捗」と同じ(推奨時期の中の人＋推奨時期を過ぎた人) */
   trainings: { name: string; ratio: Ratio }[]
 }
 
@@ -920,27 +924,14 @@ export function teamDashboardRow(data: Dataset, org: Org, todayIso: string): Tea
   const rows = teamSkillRows(data, org.id)
   const core = rows.filter((r) => r.skill.important)
   const fulfilled = (r: TeamSkillRow) => r.masteredCount >= r.requirement.requiredCount
-  const matrix = trainingMatrix(data, org.id)
-  const people = matrix.groups.flatMap((g) => g.rows)
+  const summary = trainingSummary(data, trainingMatrix(data, org.id), todayIso)
   return {
     org,
     members: members.length,
     ichininmae: ratio(members.filter((p) => p.partnerRank === '一人前パートナー').length, members.length),
     core: ratio(core.filter(fulfilled).length, core.length),
     items: ratio(rows.filter(fulfilled).length, rows.length),
-    trainings: matrix.columns
-      .filter((c) => c.course && (c.course.recommendedFrom != null || c.course.recommendedTo != null))
-      .map((c) => {
-        const targets = people.filter((r) => {
-          const phase = recommendationPhase(c.course, r.person.yearsOfService)
-          return phase === 'in' || phase === 'past'
-        })
-        const done = targets.filter((r) => {
-          const t = r.cells.get(c.name)
-          return t !== undefined && trainingStatus(t, todayIso) === '修了'
-        }).length
-        return { name: c.name, ratio: ratio(done, targets.length) }
-      }),
+    trainings: summary.columns.map((c) => ({ name: c.name, ratio: ratio(c.done, c.target) })),
   }
 }
 

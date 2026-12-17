@@ -538,13 +538,13 @@ describe('trainingCellAlert', () => {
 })
 
 describe('trainingSummary', () => {
-  it('推奨時期のある研修だけ。月ごとの予定者、対象者(推奨時期の中)、受講済、進捗率', () => {
+  it('推奨時期のある研修だけ。月ごとの予定者、対象者(推奨時期の中と過ぎた人)、受講済、進捗率', () => {
     const d = base()
     d.persons.push({ id: 'p4', empNo: '004', name: 'D', employmentType: '正社員', isActive: true })
     d.assignments.push({ id: 'g4', personId: 'p4', orgId: 'o1', startDate: '2026-04-01', endDate: null })
     d.persons[0].yearsOfService = 2 // p1: SA の対象
     d.persons[1].yearsOfService = 3 // p2: SA の対象
-    d.persons[3].yearsOfService = 5 // p4: 対象外
+    d.persons[3].yearsOfService = 5 // p4: 推奨時期を過ぎて未受講(対象者に数える)
     d.trainingCourses = [
       { id: 'c1', name: 'SA', isActive: true, createdAt: 1, order: 1, recommendedFrom: 2, recommendedTo: 3 },
       { id: 'c2', name: 'HACCP', isActive: true, createdAt: 1, order: 2 },
@@ -554,13 +554,13 @@ describe('trainingSummary', () => {
     d.trainings = [
       tr('t1', 'p1', 'SA', '2026-11-10'), // 修了
       tr('t2', 'p2', 'SA', '2026-12-20'), // 今月の予定
-      tr('t3', 'p4', 'SA', '2027-01-15'), // 来月の予定(対象外の人でも予定者には数える)
+      tr('t3', 'p4', 'SA', '2027-01-15'), // 来月の予定(まだ修了ではない)
       tr('t4', 'p1', 'HACCP', '2026-12-01'),
     ]
     const s = trainingSummary(d, trainingMatrix(d, 'all'), '2026-12-07')
     expect(s.months).toEqual(['2026-12', '2027-01'])
-    expect(s.columns.map((c) => [c.name, c.monthly, c.target, c.done, c.rate])).toEqual([['SA', [1, 1], 2, 1, 0.5]])
-    expect([s.total.target, s.total.done, s.total.rate]).toEqual([2, 1, 0.5])
+    expect(s.columns.map((c) => [c.name, c.monthly, c.target, c.done, c.rate])).toEqual([['SA', [1, 1], 3, 1, 1 / 3]])
+    expect([s.total.target, s.total.done, s.total.rate]).toEqual([3, 1, 1 / 3])
   })
 })
 

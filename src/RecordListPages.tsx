@@ -573,8 +573,8 @@ function TrainingSummaryTable({ summary }: { summary: TrainingSummary }) {
               </tr>
             ))}
             <tr className="summary-sep">
-              <th scope="row" title="勤続年数が推奨受講時期に入っている人">
-                今期受講対象者
+              <th scope="row" title="勤続年数が推奨受講時期に入っている人と、推奨時期を過ぎた人">
+                受講対象者
               </th>
               {cols.map((c) => (
                 <td key={c.name} className={c === summary.total ? 'total-col' : undefined}>
@@ -584,7 +584,7 @@ function TrainingSummaryTable({ summary }: { summary: TrainingSummary }) {
             </tr>
             <tr>
               <th scope="row" title="対象者のうち修了している人">
-                今期受講済
+                受講済
               </th>
               {cols.map((c) => (
                 <td key={c.name} className={c === summary.total ? 'total-col' : undefined}>
@@ -604,7 +604,7 @@ function TrainingSummaryTable({ summary }: { summary: TrainingSummary }) {
         </table>
       </div>
       <p className="hint">
-        研修を管理で推奨受講時期を設定した研修を集計します。対象者は勤続年数が推奨受講時期に入っている人、受講済はそのうち修了している人です。所属の絞り込みに合わせて数えます。
+        研修を管理で推奨受講時期を設定した研修を集計します。対象者は勤続年数が推奨受講時期に入っている人と推奨時期を過ぎた人（必ず受ける研修なので、過ぎて未受講の人も数えます）、受講済はそのうち修了している人です。所属の絞り込みに合わせて数えます。
       </p>
     </section>
   )
