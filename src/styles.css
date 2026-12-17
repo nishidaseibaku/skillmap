@@ -618,6 +618,10 @@ tr.inactive td { color: var(--muted); }
 .structure-preview ul { margin: 2px 0 0; padding-left: 18px; font-size: 13px; }
 .field-label { display: block; font-weight: 700; margin-bottom: 6px; }
 @media (max-width: 640px) { .structure-grid { grid-template-columns: 1fr; } }
+.roster-date { margin-top: 8px; }
+.roster-tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--muted); }
+.roster-tag.roster-new { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.roster-tag.roster-move { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
 .dept-name { margin: 0 0 2px; font-size: 13px; }
 
 /* 狭い画面: メニューは横並びだが、部門の中のチームは縦に並べて折り返す */

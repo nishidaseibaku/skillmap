@@ -1045,3 +1045,121 @@ export function activeGoals(goals: Goal[], orgId: string | null): Goal[] {
     .filter((g) => g.isActive && g.orgId === orgId)
     .sort((a, b) => (a.kind === b.kind ? a.createdAt - b.createdAt : a.kind === 'KGI' ? -1 : 1))
 }
+
+// ---- 名簿のまとめて登録 ----
+
+export interface RosterEntry {
+  /** 入力の行番号(1始まり) */
+  line: number
+  org: Org
+  name: string
+  /** 社員番号(任意) */
+  empNo: string
+  /** 同じ人として扱う在籍者。いなければ新しく登録する */
+  person?: Person
+  /** new: 新しく登録 / move: 今のチームから移す / same: すでにそのチームにいる(何もしない) */
+  action: 'new' | 'move' | 'same'
+  /** move のときの今のチーム */
+  fromOrg?: Org
+}
+
+export interface RosterPlan {
+  entries: RosterEntry[]
+  errors: string[]
+}
+
+const normName = (s: string) => s.trim().replace(/[\s　]+/g, ' ')
+const normTeam = (s: string) => s.replace(/[\s　]+/g, '').replace(/[／\\]/g, '/')
+
+/** チーム名からチームを探す。「部門名/チーム名」でも書ける。同名のチームが複数の部門にあれば部門名が必要 */
+function findTeam(data: Dataset, raw: string): { org?: Org; error?: string } {
+  const t = normTeam(raw)
+  const orgs = sortedOrgs(data)
+  const byLabel = orgs.filter((o) => {
+    const dept = departmentOf(data, o)
+    return dept && normTeam(`${dept.name}/${o.name}`) === t
+  })
+  if (byLabel.length === 1) return { org: byLabel[0] }
+  const byName = orgs.filter((o) => normTeam(o.name) === t)
+  if (byName.length === 1) return { org: byName[0] }
+  if (byName.length > 1) {
+    const eg = orgLabel(data, byName[0]).replace(' / ', '/')
+    return { error: `「${raw}」は複数の部門にあります。「${eg}」のように部門名も書いてください` }
+  }
+  return { error: `チーム「${raw}」が見つかりません（先に左メニューの「部門・チームをまとめて登録」でチームを登録してください）` }
+}
+
+/**
+ * 名簿の入力を読む。1行に「チーム名」「氏名」(と任意で「社員番号」)をタブかカンマで区切って書く(Excel から貼り付けるとタブ区切りになる)。
+ * 区切りのない書き方もでき、字下げなしの行がチーム名、字下げした行がそのチームの氏名。
+ * 同じ人(社員番号、無ければ氏名が同じ在籍者)がいれば新しく作らず、そのチームへ移す。
+ */
+export function parseRoster(data: Dataset, text: string): RosterPlan {
+  const entries: RosterEntry[] = []
+  const errors: string[] = []
+  let currentTeam: { raw: string; org?: Org } | undefined
+  const seen = new Map<string, number>()
+  const active = data.persons.filter((p) => p.isActive)
+  const orgById = new Map(data.orgs.map((o) => [o.id, o]))
+
+  text.split(/\r?\n/).forEach((rawLine, i) => {
+    const lineNo = i + 1
+    if (!rawLine.trim()) return
+    let teamRaw: string
+    let name: string
+    let empNo = ''
+    if (/[\t,，、]/.test(rawLine)) {
+      const cells = rawLine.split(/[\t,，、]/).map((c) => c.trim())
+      ;[teamRaw, name, empNo = ''] = cells
+      name = normName(name ?? '')
+      // 見出しの行(「チーム名」「氏名」)は飛ばす
+      if (name === '氏名' || teamRaw === 'チーム' || teamRaw === 'チーム名') return
+      if (!teamRaw || !name) {
+        errors.push(`${lineNo}行目: チーム名と氏名の両方を書いてください`)
+        return
+      }
+    } else if (/^[\s　]/.test(rawLine)) {
+      if (!currentTeam) {
+        errors.push(`${lineNo}行目「${rawLine.trim()}」: チーム名の行（字下げなし）より前に氏名があります`)
+        return
+      }
+      teamRaw = currentTeam.raw
+      name = normName(rawLine)
+    } else {
+      const raw = rawLine.trim()
+      const found = findTeam(data, raw)
+      if (found.error) errors.push(`${lineNo}行目: ${found.error}`)
+      currentTeam = { raw, org: found.org }
+      return
+    }
+
+    const found = currentTeam?.raw === teamRaw ? { org: currentTeam.org } : findTeam(data, teamRaw)
+    if ('error' in found && found.error) {
+      errors.push(`${lineNo}行目: ${found.error}`)
+      return
+    }
+    if (!found.org) return // チーム行のエラーはすでに出している
+    const key = empNo ? `no:${empNo.replace(/^0+(?=\d)/, '')}` : `name:${name}`
+    const dup = seen.get(key)
+    if (dup !== undefined) {
+      errors.push(`${lineNo}行目「${name}」: ${dup}行目と同じ人です`)
+      return
+    }
+    seen.set(key, lineNo)
+    const person = empNo
+      ? active.find((p) => sameEmpNo(p.empNo, empNo))
+      : active.find((p) => normName(p.name) === name)
+    const cur = person ? currentAssignment(data.assignments, person.id) : undefined
+    const action: RosterEntry['action'] = !person ? 'new' : cur?.orgId === found.org.id ? 'same' : 'move'
+    entries.push({
+      line: lineNo,
+      org: found.org,
+      name,
+      empNo,
+      person,
+      action,
+      fromOrg: action === 'move' && cur ? orgById.get(cur.orgId) : undefined,
+    })
+  })
+  return { entries, errors }
+}

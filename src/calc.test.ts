@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -712,5 +712,40 @@ describe('goalProgress', () => {
   it('activeGoals は無効なものを除き、KGI を先に並べる', () => {
     const gs = [goal({ id: 'a', createdAt: 1 }), goal({ id: 'b', kind: 'KGI', createdAt: 2 }), goal({ id: 'c', isActive: false }), goal({ id: 'd', orgId: 'o1' })]
     expect(activeGoals(gs, null).map((g) => g.id)).toEqual(['b', 'a'])
+  })
+})
+
+describe('parseRoster', () => {
+  it('タブ・カンマ区切りと、チーム名の下に字下げした氏名の書き方を読み、新規・移動・変更なしに分ける', () => {
+    const d = base()
+    const text = ['チーム名\t氏名', '1チーム\tA', '2チーム\tB', '2チーム, 新人 太郎', '1チーム', '　新人 花子', '2チーム\t別人\t001'].join('\n')
+    const plan = parseRoster(d, text)
+    expect(plan.errors).toEqual([])
+    expect(plan.entries.map((e) => [e.line, e.org.id, e.name, e.action, e.fromOrg?.id])).toEqual([
+      [2, 'o1', 'A', 'same', undefined],
+      [3, 'o2', 'B', 'move', 'o1'],
+      [4, 'o2', '新人 太郎', 'new', undefined],
+      [6, 'o1', '新人 花子', 'new', undefined],
+      // 社員番号があれば番号で同じ人を探す(001 は A)
+      [7, 'o2', '別人', 'move', 'o1'],
+    ])
+    expect(plan.entries[4].person?.id).toBe('p1')
+  })
+  it('見つからないチーム・同名チーム・重複はエラーにする', () => {
+    const d = base()
+    d.departments = [
+      { id: 'd1', name: '醸造部門', order: 1, isActive: true },
+      { id: 'd2', name: '飼料部門', order: 2, isActive: true },
+    ]
+    d.orgs = [
+      { id: 'o1', name: '製造チーム', isActive: true, departmentId: 'd1' },
+      { id: 'o2', name: '製造チーム', isActive: true, departmentId: 'd2' },
+    ]
+    const plan = parseRoster(d, ['製造チーム\tX', '飼料部門/製造チーム\tY', '飼料部門 / 製造チーム\tY', 'ないチーム\tZ'].join('\n'))
+    expect(plan.entries.map((e) => [e.org.id, e.name])).toEqual([['o2', 'Y']])
+    expect(plan.errors).toHaveLength(3)
+    expect(plan.errors[0]).toContain('複数の部門')
+    expect(plan.errors[1]).toContain('2行目と同じ人')
+    expect(plan.errors[2]).toContain('見つかりません')
   })
 })

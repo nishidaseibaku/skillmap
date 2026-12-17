@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore'
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
-import type { Dataset } from './calc'
+import type { Dataset, RosterEntry } from './calc'
 import type { Assessment, Certificate, Frequency, Goal, Level, PartnerRank, Skill } from './types'
 
 const NAMES = [
@@ -511,6 +511,57 @@ export async function addPersonToTeam(args: {
     endDate: null,
   })
   await batch.commit()
+}
+
+/**
+ * 名簿をまとめて登録する。新しい人は人財と所属履歴を作り、別のチームにいる人は今の所属を終えて新しいチームへ移す。
+ * すでにそのチームにいる人は何もしない。書込みが多いときは 400 件ずつに分けて保存する。
+ */
+export async function registerRoster(
+  data: Dataset,
+  entries: RosterEntry[],
+  date: string,
+): Promise<{ added: number; moved: number; same: number }> {
+  const result = { added: 0, moved: 0, same: 0 }
+  let batch = writeBatch(db)
+  let ops = 0
+  const flushIfFull = async () => {
+    if (ops >= 400) {
+      await batch.commit()
+      batch = writeBatch(db)
+      ops = 0
+    }
+  }
+  const touched: string[] = []
+  for (const e of entries) {
+    if (e.action === 'same') {
+      result.same++
+      continue
+    }
+    let personId = e.person?.id
+    if (!personId) {
+      const ref = doc(collection(db, 'persons'))
+      batch.set(ref, { empNo: e.empNo, name: e.name, employmentType: '', isActive: true })
+      personId = ref.id
+      ops++
+      result.added++
+    } else {
+      const cur = data.assignments.find((x) => x.personId === personId && x.endDate === null)
+      if (cur) {
+        batch.update(doc(db, 'assignments', cur.id), { endDate: date })
+        ops++
+        touched.push(cur.orgId)
+      }
+      result.moved++
+    }
+    batch.set(doc(collection(db, 'assignments')), { personId, orgId: e.org.id, startDate: date, endDate: null })
+    ops++
+    touched.push(e.org.id)
+    await flushIfFull()
+  }
+  if (ops > 0) await batch.commit()
+  await touchOrgs(touched)
+  return result
 }
 
 /** チームを追加する(部門の末尾に置く)。戻り値は新しいチームのID(追加後にそのチームの画面を開くため) */
