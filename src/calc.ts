@@ -71,6 +71,16 @@ export function sameEmpNo(a: string, b: string): boolean {
   return norm(a) === norm(b)
 }
 
+/** メンバーをチームの並び(memberOrder)の順に並べる。並びに無い人は後ろに元の順(社員番号順)で */
+export function orderMembers(members: Person[], order: string[] | undefined): Person[] {
+  if (!order?.length) return members
+  const rank = new Map(order.map((id, i) => [id, i]))
+  return members
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => (rank.get(a.p.id) ?? Infinity) - (rank.get(b.p.id) ?? Infinity) || a.i - b.i)
+    .map((x) => x.p)
+}
+
 export function activeMembers(
   persons: Person[],
   assignments: Assignment[],

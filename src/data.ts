@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore'
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
-import { skillImportAssessments, type Dataset, type RosterEntry, type SkillImportPlan } from './calc'
+import { activeMembers, orderMembers, skillImportAssessments, type Dataset, type RosterEntry, type SkillImportPlan } from './calc'
 import type { Assessment, Certificate, Frequency, Goal, Level, PartnerRank, Skill } from './types'
 
 const NAMES = [
@@ -653,6 +653,16 @@ export async function registerSkillImport(
     })
     result.assessments++
     await step()
+  }
+  // チーム画面の氏名の並びを Excel の順にする(Excel に無いメンバーは今の並びのまま後ろへ)
+  const org = data.orgs.find((o) => o.id === orgId)
+  const excelIds = personIds.filter((id): id is string => !!id)
+  if (excelIds.length) {
+    const rest = orderMembers(activeMembers(data.persons, data.assignments, orgId), org?.memberOrder)
+      .map((p) => p.id)
+      .filter((id) => !excelIds.includes(id))
+    batch.update(doc(db, 'orgs', orgId), { memberOrder: [...excelIds, ...rest] })
+    ops++
   }
   if (ops > 0) await batch.commit()
   await touchOrgs([orgId])

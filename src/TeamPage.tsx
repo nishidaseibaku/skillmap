@@ -2,6 +2,7 @@ import { Fragment, useState, type DragEvent, type KeyboardEvent } from 'react'
 import {
   ALL_TAB,
   activeMembers,
+  orderMembers,
   departmentOf,
   clusterByName,
   groupRowsByTab,
@@ -63,7 +64,7 @@ export function TeamPage({
   const tabKey = tabs.some((t) => t.id === chosen) ? chosen : ALL_TAB
   const selectTab = (key: string) => setTabByOrg((m) => ({ ...m, [orgId]: key }))
 
-  const members = activeMembers(data.persons, data.assignments, orgId)
+  const members = orderMembers(activeMembers(data.persons, data.assignments, orgId), org?.memberOrder)
   // 同じスキル名(作業内容ごとに分けたスキル)は離れていても1か所にまとめて表示する
   const allRows = clusterByName(teamSkillRows(data, orgId))
   const nameById = new Map(allRows.map((r) => [r.requirement.id, r.skill.name]))

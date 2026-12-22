@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, orderMembers, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -783,5 +783,14 @@ describe('parseSkillImport', () => {
     expect(parseSkillImport(d, 'o1', 'a\tb').errors[0]).toContain('見出し')
     const bad = excel.replace('2\t4\t－', '○\t4\t－')
     expect(parseSkillImport(d, 'o1', bad).errors[0]).toContain('レベル（1〜4）ではありません')
+  })
+})
+
+describe('orderMembers', () => {
+  it('チームの並びの順に並べ、並びに無い人は後ろに元の順で置く', () => {
+    const d = base()
+    const ps = [d.persons[0], d.persons[1], d.persons[2]]
+    expect(orderMembers(ps, ['p3', 'p1']).map((p) => p.id)).toEqual(['p3', 'p1', 'p2'])
+    expect(orderMembers(ps, undefined).map((p) => p.id)).toEqual(['p1', 'p2', 'p3'])
   })
 })

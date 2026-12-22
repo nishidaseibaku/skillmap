@@ -40,6 +40,8 @@ export interface Org {
   order?: number
   /** チーム画面の内容を最後に編集した日時(ミリ秒)。v0.14 より前は無い */
   updatedAt?: number
+  /** チーム画面のメンバーの並び(人の ID)。Excel 取込のときに Excel の氏名の順で保存する。ここに無い人は後ろに社員番号順 */
+  memberOrder?: string[]
 }
 
 /** 所属履歴。endDate が null のものが現所属(現在地)。 */
