@@ -98,7 +98,7 @@ export function PersonPage({
         <div>
           <h1>{person.name}</h1>
           <p className="muted">
-            社員番号 {person.empNo}
+            {person.empNo ? `社員番号 ${person.empNo}` : '社員番号 未入力'}
             {person.employmentType && ` ／ ${person.employmentType}`} ／ 現所属:{' '}
             {view.currentOrg && cur ? <a href={teamHref(view.currentOrg.id)}>{orgLabel(data, view.currentOrg)}</a> : '未所属'}
           </p>

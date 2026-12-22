@@ -204,7 +204,7 @@ function ByPerson({
                   <th scope="row" className="lic-name-col">
                     <a href={personHref(person.id)}>{person.name}</a>
                     <small className="lic-sub">
-                      {person.empNo}・{total}件
+                      {person.empNo ? `${person.empNo}・` : ''}{total}件
                     </small>
                   </th>
                   <td>

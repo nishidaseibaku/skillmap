@@ -49,11 +49,8 @@ export function PersonDialog({
     : undefined
   const problems = {
     name: n ? '' : '氏名を入力してください',
-    empNo: !no
-      ? '社員番号を入力してください'
-      : duplicate
-        ? `社員番号 ${no} は ${duplicate.name} さん（${duplicate.empNo}）と同じ番号です`
-        : '',
+    // 社員番号は任意。入れたときだけ、ほかの人と同じ番号でないかを確かめる
+    empNo: duplicate ? `社員番号 ${no} は ${duplicate.name} さん（${duplicate.empNo}）と同じ番号です` : '',
   }
   const invalid = Object.values(problems).some(Boolean)
 
@@ -110,7 +107,7 @@ export function PersonDialog({
           {touched && problems.name && <p className="error-text">{problems.name}</p>}
         </div>
         <div className="field">
-          <label htmlFor="pd-empno">社員番号</label>
+          <label htmlFor="pd-empno">社員番号（任意）</label>
           <input
             id="pd-empno"
             value={empNo}
