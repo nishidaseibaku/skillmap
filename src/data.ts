@@ -715,55 +715,6 @@ export async function removeOrg(id: string): Promise<void> {
   await updateDoc(doc(db, 'orgs', id), { isActive: false })
 }
 
-/**
- * 部門とチームをまとめて登録する(1回の書込みで原子的に)。
- * - 同名の部門があればそれを使い、無ければ作る
- * - 部門内に同名のチームがあれば飛ばす
- * - 部門未設定の同名チームがあれば、新しく作らずにその部門へ入れる(サンプルや既存のチームを活かす)
- * 戻り値は作った部門・チーム数と、部門へ移した既存チーム数、飛ばした数。
- */
-export async function registerStructure(
-  data: Dataset,
-  plan: { name: string; teams: string[] }[],
-): Promise<{ newDepartments: number; newTeams: number; movedTeams: number; skipped: number }> {
-  const batch = writeBatch(db)
-  const result = { newDepartments: 0, newTeams: 0, movedTeams: 0, skipped: 0 }
-  const activeDepts = data.departments.filter((d) => d.isActive)
-  let deptOrder = Math.max(0, ...activeDepts.map((d) => d.order))
-  const unassigned = data.orgs.filter((o) => o.isActive && !o.departmentId)
-  const usedUnassigned = new Set<string>()
-
-  for (const p of plan) {
-    let deptId = activeDepts.find((d) => d.name === p.name)?.id
-    if (!deptId) {
-      const ref = doc(collection(db, 'departments'))
-      batch.set(ref, { name: p.name, order: ++deptOrder, isActive: true })
-      deptId = ref.id
-      result.newDepartments++
-    }
-    const inDept = data.orgs.filter((o) => o.isActive && o.departmentId === deptId)
-    let teamOrder = Math.max(0, ...inDept.map((o) => o.order ?? 0))
-    for (const team of p.teams) {
-      if (inDept.some((o) => o.name === team)) {
-        result.skipped++
-        continue
-      }
-      teamOrder++
-      const existing = unassigned.find((o) => o.name === team && !usedUnassigned.has(o.id))
-      if (existing) {
-        usedUnassigned.add(existing.id)
-        batch.update(doc(db, 'orgs', existing.id), { departmentId: deptId, order: teamOrder })
-        result.movedTeams++
-      } else {
-        batch.set(doc(collection(db, 'orgs')), { name: team, isActive: true, departmentId: deptId, order: teamOrder })
-        result.newTeams++
-      }
-    }
-  }
-  await batch.commit()
-  return result
-}
-
 /** 氏名・社員番号・雇用区分を更新する */
 export async function updatePerson(
   id: string,

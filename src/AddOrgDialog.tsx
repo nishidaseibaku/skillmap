@@ -77,7 +77,6 @@ export function AddOrgDialog({
           />
           {touched && problem && <p className="error-text">{problem}</p>}
         </div>
-        <p className="hint">部門とチームをいっぺんに登録するときは、左メニューの「まとめて登録」を使ってください。</p>
         {error && (
           <p className="error-box" role="alert">
             {error}

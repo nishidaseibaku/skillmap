@@ -742,38 +742,6 @@ export function orgsByDepartment(data: Dataset): DepartmentGroup[] {
   return groups
 }
 
-export interface StructurePlan {
-  /** 部門名と、その部門に入れるチーム名(書いた順) */
-  departments: { name: string; teams: string[] }[]
-  /** 読めなかった行の説明 */
-  errors: string[]
-}
-
-/**
- * まとめて登録の入力を読む。字下げしていない行が部門、字下げした行(空白・全角空白・タブ)がその部門のチーム。
- * 空行は無視し、同じ部門内の同名チームは1つにまとめる。
- */
-export function parseStructure(text: string): StructurePlan {
-  const departments: StructurePlan['departments'] = []
-  const errors: string[] = []
-  text.split(/\r?\n/).forEach((line, i) => {
-    if (!line.trim()) return
-    const indented = /^[\s\u3000]/.test(line)
-    const name = line.trim().replace(/[\s\u3000]+/g, ' ')
-    if (!indented) {
-      if (!departments.some((d) => d.name === name)) departments.push({ name, teams: [] })
-      return
-    }
-    const dept = departments.at(-1)
-    if (!dept) {
-      errors.push(`${i + 1}行目「${name}」: 部門の行（字下げなし）より前にチームがあります`)
-      return
-    }
-    if (!dept.teams.includes(name)) dept.teams.push(name)
-  })
-  return { departments, errors }
-}
-
 /** 有効期限までの日数(今日が期限日なら0、過ぎていれば負) */
 export function daysUntil(dateIso: string, todayIso: string): number {
   return Math.round((Date.parse(dateIso) - Date.parse(todayIso)) / 86_400_000)
@@ -1088,7 +1056,7 @@ function findTeam(data: Dataset, raw: string): { org?: Org; error?: string } {
     const eg = orgLabel(data, byName[0]).replace(' / ', '/')
     return { error: `「${raw}」は複数の部門にあります。「${eg}」のように部門名も書いてください` }
   }
-  return { error: `チーム「${raw}」が見つかりません（先に左メニューの「部門・チームをまとめて登録」でチームを登録してください）` }
+  return { error: `チーム「${raw}」が見つかりません（先に左メニューの各部門の「＋ チームを追加」でチームを登録してください）` }
 }
 
 /**

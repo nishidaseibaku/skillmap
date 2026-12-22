@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, parseStructure, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -321,20 +321,6 @@ describe('licensesByPerson', () => {
     expect(groups.map((g) => [g.org?.id, g.rows.map((r) => r.person.id)])).toEqual([['o1', ['p1', 'p2']]])
     expect(groups[0].rows[0].licenses.map((l) => l.id)).toEqual(['expired', 'soon', 'far', 'none'])
     expect(groups[0].rows[1].licenses).toEqual([])
-  })
-})
-
-describe('parseStructure', () => {
-  it('字下げなしの行を部門、字下げした行(半角・全角空白、タブ)をチームとして読む', () => {
-    const plan = parseStructure('醸造部門\n  製造チーム\n\u3000\u3000営業チーム\n\n飼料部門\n\t製造チーム\n\t製造チーム\n')
-    expect(plan.errors).toEqual([])
-    expect(plan.departments).toEqual([
-      { name: '醸造部門', teams: ['製造チーム', '営業チーム'] },
-      { name: '飼料部門', teams: ['製造チーム'] },
-    ])
-  })
-  it('部門より前のチームはエラーにする', () => {
-    expect(parseStructure('  製造チーム\n醸造部門').errors).toHaveLength(1)
   })
 })
 
