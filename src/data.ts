@@ -695,6 +695,14 @@ export async function reorderOrgs(orderedIds: string[]): Promise<void> {
   await batch.commit()
 }
 
+/** チームを部門に置く。部門を移すときも同じ部門内の並べ替えにも使う。orderedIds はその部門のチームの新しい並び(このチームを含む) */
+export async function placeOrg(orgId: string, departmentId: string | null, orderedIds: string[]): Promise<void> {
+  const batch = writeBatch(db)
+  batch.update(doc(db, 'orgs', orgId), { departmentId })
+  orderedIds.forEach((id, i) => batch.update(doc(db, 'orgs', id), { order: i + 1 }))
+  await batch.commit()
+}
+
 export async function addDepartment(name: string, order: number): Promise<void> {
   await addDoc(collection(db, 'departments'), { name, order, isActive: true })
 }

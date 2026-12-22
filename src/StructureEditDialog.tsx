@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type DragEvent, type FormEvent } from 'react'
 import { activeMembers, orgsByDepartment, type Dataset } from './calc'
 import {
   addDepartment,
   moveOrg,
+  placeOrg,
   removeDepartment,
   removeOrg,
   renameDepartment,
@@ -34,6 +35,89 @@ export function StructureEditDialog({
   const [error, setError] = useState<string>()
   const [removing, setRemoving] = useState<string>()
   const [newDept, setNewDept] = useState('')
+  // ドラッグ中のもの(部門かチーム)と、落とす場所
+  const [drag, setDrag] = useState<{ kind: 'dept' | 'team'; id: string }>()
+  const [over, setOver] = useState<{ id: string; after: boolean } | { into: string }>()
+  const endDrag = () => {
+    setDrag(undefined)
+    setOver(undefined)
+  }
+  const half = (e: DragEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return e.clientY > r.top + r.height / 2
+  }
+
+  /** チームを部門 deptKey('' は部門なし)の、beforeId の前(after なら後ろ、無ければ末尾)へ置く */
+  function dropTeam(teamId: string, deptKey: string, targetId?: string, after = false) {
+    const org = data.orgs.find((o) => o.id === teamId)
+    const target = groups.find((g) => (g.department?.id ?? '') === deptKey)
+    if (!org) return
+    const list = (target?.orgs ?? []).filter((o) => o.id !== teamId)
+    const sameDept = (org.departmentId ?? '') === deptKey
+    if (!sameDept && list.some((o) => o.name === org.name)) {
+      setError(`移す先の部門にすでに「${org.name}」があります。先に名前を変えてください`)
+      return
+    }
+    let at = targetId ? list.findIndex((o) => o.id === targetId) : list.length
+    if (at < 0) at = list.length
+    else if (targetId && after) at++
+    const ids = list.map((o) => o.id)
+    ids.splice(at, 0, teamId)
+    const before = (target?.orgs ?? []).map((o) => o.id).join()
+    if (sameDept && before === ids.join()) return
+    const name = target?.department?.name ?? '部門なし'
+    void run(
+      () => placeOrg(teamId, deptKey || null, ids),
+      sameDept ? 'チームの並び順を変えました' : `「${org.name}」を${name}へ移しました`,
+    )
+  }
+
+  function dropDept(deptId: string, targetId: string, after: boolean) {
+    const ids = departments.map((d) => d.id).filter((id) => id !== deptId)
+    let at = ids.indexOf(targetId)
+    if (at < 0) return
+    if (after) at++
+    ids.splice(at, 0, deptId)
+    if (ids.join() === departments.map((d) => d.id).join()) return
+    void run(() => reorderDepartments(ids), '部門の並び順を変えました')
+  }
+
+  // 部門の枠の上: 部門をドラッグ中なら前後へ、チームをドラッグ中ならその部門の末尾へ
+  function onDeptDragOver(e: DragEvent<HTMLElement>, deptKey: string) {
+    if (!drag) return
+    if (drag.kind === 'dept') {
+      if (!deptKey || deptKey === drag.id) return
+      e.preventDefault()
+      setOver({ id: deptKey, after: half(e) })
+    } else {
+      e.preventDefault()
+      setOver({ into: deptKey })
+    }
+    e.dataTransfer.dropEffect = 'move'
+  }
+  function onDeptDrop(e: DragEvent<HTMLElement>, deptKey: string) {
+    e.preventDefault()
+    if (drag?.kind === 'dept' && over && 'id' in over) dropDept(drag.id, over.id, over.after)
+    if (drag?.kind === 'team') dropTeam(drag.id, deptKey)
+    endDrag()
+  }
+  // チームの行の上: チームをドラッグ中ならその行の前後へ
+  function onTeamDragOver(e: DragEvent<HTMLElement>, teamId: string) {
+    if (drag?.kind !== 'team') return
+    e.preventDefault()
+    e.stopPropagation()
+    e.dataTransfer.dropEffect = 'move'
+    setOver({ id: teamId, after: half(e) })
+  }
+  function onTeamDrop(e: DragEvent<HTMLElement>, deptKey: string, teamId: string) {
+    if (drag?.kind !== 'team') return
+    e.preventDefault()
+    e.stopPropagation()
+    if (drag.id !== teamId) dropTeam(drag.id, deptKey, teamId, over && 'id' in over ? over.after : false)
+    endDrag()
+  }
+  const dropClass = (id: string) =>
+    over && 'id' in over && over.id === id && drag?.id !== id ? (over.after ? ' drop-after' : ' drop-before') : ''
 
   async function run(action: () => Promise<void>, message: string): Promise<boolean> {
     setBusy(true)
@@ -96,7 +180,7 @@ export function StructureEditDialog({
   return (
     <Dialog title="部門・チームを編集" onClose={onClose} wide>
       <p className="hint">
-        名前を書き換えて「保存」（または Enter）で変更します。チームの「部門」を選び直すと、その部門へ移ります。↑↓で並び順を変えられます。
+        名前を書き換えて「保存」（または Enter）で変更します。<b>⋮⋮ をつかんでドラッグ</b>すると、並べ替えやチームの部門の移動ができます（↑↓ や「部門」の選び直しでも同じことができます）。
         削除しても評価や所属の履歴は残ります（在籍者がいるチームは削除できません）。
       </p>
       {error && (
@@ -108,11 +192,18 @@ export function StructureEditDialog({
         {groups.map((g) => {
           const dept = g.department
           const di = dept ? departments.findIndex((d) => d.id === dept.id) : -1
+          const deptKey = dept?.id ?? ''
           return (
-            <section key={dept?.id ?? 'none'} className="se-dept">
+            <section
+              key={dept?.id ?? 'none'}
+              className={`se-dept${dept ? dropClass(dept.id) : ''}${drag?.id === dept?.id ? ' dragging' : ''}${over && 'into' in over && over.into === deptKey ? ' drop-into' : ''}`}
+              onDragOver={(e) => onDeptDragOver(e, deptKey)}
+              onDrop={(e) => onDeptDrop(e, deptKey)}
+            >
               <div className="se-row se-dept-row">
                 {dept ? (
                   <>
+                    <Handle label={dept.name} onStart={() => setDrag({ kind: 'dept', id: dept.id })} onEnd={endDrag} />
                     <Order
                       label={dept.name}
                       disabled={busy}
@@ -149,7 +240,13 @@ export function StructureEditDialog({
                   {g.orgs.map((o, i) => {
                     const members = activeMembers(data.persons, data.assignments, o.id).length
                     return (
-                      <li key={o.id} className="se-row">
+                      <li
+                        key={o.id}
+                        className={`se-row${dropClass(o.id)}${drag?.id === o.id ? ' dragging' : ''}`}
+                        onDragOver={(e) => onTeamDragOver(e, o.id)}
+                        onDrop={(e) => onTeamDrop(e, deptKey, o.id)}
+                      >
+                        <Handle label={o.name} onStart={() => setDrag({ kind: 'team', id: o.id })} onEnd={endDrag} />
                         <Order
                           label={o.name}
                           disabled={busy}
@@ -217,6 +314,28 @@ export function StructureEditDialog({
         </button>
       </div>
     </Dialog>
+  )
+}
+
+/** ドラッグでつかむところ */
+function Handle({ label, onStart, onEnd }: { label: string; onStart: () => void; onEnd: () => void }) {
+  return (
+    <span
+      className="drag-handle se-handle"
+      draggable
+      title={`ドラッグして${label}を動かす`}
+      aria-hidden="true"
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData('text/plain', label)
+        const box = e.currentTarget.closest('li, section')
+        if (box) e.dataTransfer.setDragImage(box, 16, 16)
+        onStart()
+      }}
+      onDragEnd={onEnd}
+    >
+      ⋮⋮
+    </span>
   )
 }
 
