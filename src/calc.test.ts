@@ -784,6 +784,15 @@ describe('parseSkillImport', () => {
     const bad = excel.replace('2\t4\t－', '○\t4\t－')
     expect(parseSkillImport(d, 'o1', bad).errors[0]).toContain('レベル（1〜4）ではありません')
   })
+  it('エラーは行に付け、読めなかったマスと場所(何行目・作業工程・基準)が分かるようにする', () => {
+    const d = base()
+    const plan = parseSkillImport(d, 'o1', excel.replace('2\t4\t－', '○\t4\t－'))
+    const row = plan.rows.find((r) => r.line === 3)!
+    expect(row.problems).toHaveLength(1)
+    expect([...row.badCells]).toEqual([[0, '○']])
+    expect(plan.errors[0]).toMatch(/^3行目（基礎教育計画／教育計画に沿ったカリキュラムを履修し…）: 「A」の列/)
+    expect(plan.rows.filter((r) => r.problems.length === 0)).toHaveLength(3)
+  })
 })
 
 describe('orderMembers', () => {

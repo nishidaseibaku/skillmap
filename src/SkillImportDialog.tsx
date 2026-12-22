@@ -25,10 +25,14 @@ export function SkillImportDialog({
   const [assessedOn, setAssessedOn] = useState(today())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
+  const [onlyErrors, setOnlyErrors] = useState(false)
 
   const plan = parseSkillImport(data, orgId, text)
   const adds = skillImportAssessments(data, plan)
   const newSkills = plan.rows.filter((r) => !r.existing).length
+  const errorRows = plan.rows.filter((r) => r.problems.length > 0)
+  // 表に出す行(エラーの行だけに絞れる)
+  const shown = onlyErrors ? errorRows : plan.rows
   const canSave = plan.rows.length > 0 && plan.errors.length === 0 && !!assessedOn && !saving
 
   async function save() {
@@ -75,6 +79,17 @@ export function SkillImportDialog({
 
       {(plan.rows.length > 0 || plan.people.length > 0) && (
         <section className="import-preview" aria-labelledby="import-preview-title">
+          {errorRows.length > 0 && (
+            <div className="import-error-summary" role="alert">
+              <b>取り込めない行が {errorRows.length}行あります。</b>
+              下の表の<span className="import-bad-sample">赤い行・赤いマス</span>
+              が原因です（左端の「状態」に理由を出しています）。Excel を直してから、もう一度貼り付けてください。
+              <label className="import-only-errors">
+                <input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />
+                エラーの行だけ表示
+              </label>
+            </div>
+          )}
           <h3 id="import-preview-title">
             取り込む内容：スキル {plan.rows.length}件（新規 {newSkills}・更新 {plan.rows.length - newSkills}）、氏名 {plan.people.length}名、評価 {adds.length}件
           </h3>
@@ -91,6 +106,7 @@ export function SkillImportDialog({
             <table className="import-table">
               <thead>
                 <tr>
+                  <th scope="col">状態</th>
                   <th scope="col">作業工程</th>
                   <th scope="col">作業内容</th>
                   <th scope="col">基準</th>
@@ -101,25 +117,38 @@ export function SkillImportDialog({
                       {p.name}
                     </th>
                   ))}
-                  <th scope="col"></th>
                 </tr>
               </thead>
               <tbody>
-                {plan.rows.map((r) => (
-                  <tr key={r.line}>
-                    <td>{r.name}</td>
+                {shown.map((r) => (
+                  <tr key={r.line} className={r.problems.length ? 'import-error-row' : undefined}>
+                    <td className="import-status">
+                      {r.problems.length ? (
+                        <span className="import-problem">{r.problems.join(' ／ ')}</span>
+                      ) : (
+                        <span className={`roster-tag ${r.existing ? 'import-team' : 'import-new'}`}>{r.existing ? '更新' : '新規'}</span>
+                      )}
+                    </td>
+                    <td>
+                      <small className="muted import-line">{r.line}行目</small>
+                      {r.name || <span className="import-missing">（空欄）</span>}
+                    </td>
                     <td>{r.workContent}</td>
                     <td className="import-criteria">{r.criteria}</td>
                     <td>{r.frequency ?? '—'}</td>
-                    <td className="num-col">{r.requiredCount}</td>
-                    {plan.people.map((p, i) => (
-                      <td key={p.name} className="import-level">
-                        {r.levels.get(i) ?? '－'}
-                      </td>
-                    ))}
-                    <td>
-                      <span className={`roster-tag ${r.existing ? 'import-team' : 'import-new'}`}>{r.existing ? '更新' : '新規'}</span>
-                    </td>
+                    <td className={`num-col${r.badCount !== undefined ? ' import-bad' : ''}`}>{r.badCount ?? r.requiredCount}</td>
+                    {plan.people.map((p, i) => {
+                      const bad = r.badCells.get(i)
+                      return (
+                        <td
+                          key={p.name}
+                          className={`import-level${bad !== undefined ? ' import-bad' : ''}`}
+                          title={bad !== undefined ? `「${bad}」はレベル（1〜4）ではありません` : undefined}
+                        >
+                          {bad ?? r.levels.get(i) ?? '－'}
+                        </td>
+                      )
+                    })}
                   </tr>
                 ))}
               </tbody>

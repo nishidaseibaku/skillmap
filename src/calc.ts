@@ -1216,6 +1216,12 @@ export interface SkillImportRow {
   levels: Map<number, Level>
   /** 同じスキル(作業工程・内容・基準が同じ)がチームにあれば、その要求とスキル */
   existing?: { requirement: Requirement; skill: Skill }
+  /** この行の取り込めない理由(空ならこの行は問題なし) */
+  problems: string[]
+  /** レベルとして読めなかったマス(人の添字 → 入っていた値) */
+  badCells: Map<number, string>
+  /** 適正人数が読めなかったとき、その値 */
+  badCount?: string
 }
 
 export interface SkillImportPlan {
@@ -1326,10 +1332,17 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
     if (rawContent) lastContent = rawContent
     const name = lastName
     const workContent = lastContent
-    if (!name) {
-      errors.push(`${line}行目: 作業工程が空です`)
-      continue
+    const problems: string[] = []
+    const badCells = new Map<number, string>()
+    let badCount: string | undefined
+    // エラーの場所: 貼り付けた範囲の何行目か + その行の作業工程と基準の書き出し
+    const short = (s: string) => (s.length > 18 ? s.slice(0, 18).replace(/\n/g, ' ') + '…' : s.replace(/\n/g, ' '))
+    const where = `${line}行目（${name || '作業工程なし'}${criteria ? '／' + short(criteria) : ''}）`
+    const problem = (msg: string) => {
+      problems.push(msg)
+      errors.push(`${where}: ${msg}`)
     }
+    if (!name) problem('作業工程が空です。結合セルの途中から貼り付けたときは、作業工程の入っている行から選び直してください')
     const freqRaw = squash(cell(cFreq))
     const frequency = (FREQUENCIES as readonly string[]).includes(freqRaw) ? (freqRaw as Frequency) : null
     if (freqRaw && !frequency) warnings.push(`${line}行目: 頻度「${freqRaw}」は日次・週次・月次・随時ではないので空欄にします`)
@@ -1338,7 +1351,10 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
     if (countRaw) {
       const n = Number(countRaw)
       if (Number.isInteger(n) && n >= 0) requiredCount = n
-      else errors.push(`${line}行目: 適正人数「${countRaw}」は0以上の整数ではありません`)
+      else {
+        badCount = countRaw
+        problem(`適正人数「${countRaw}」は0以上の整数ではありません`)
+      }
     }
     const levels = new Map<number, Level>()
     for (const c of personCols) {
@@ -1346,17 +1362,16 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
       if (BLANK_MARKS.has(v)) continue
       const lv = LEVEL_CHARS[v]
       const idx = personIndexByCol.get(c)
-      if (!lv) errors.push(`${line}行目「${names.get(c)}」: 「${v}」はレベル（1〜4）ではありません`)
-      else if (idx !== undefined) levels.set(idx, lv)
+      if (!lv) {
+        if (idx !== undefined) badCells.set(idx, v)
+        problem(`「${names.get(c)}」の列の「${v}」はレベル（1〜4）ではありません`)
+      } else if (idx !== undefined) levels.set(idx, lv)
     }
     const k = key(name, workContent, criteria)
     const dup = seenKeys.get(k)
-    if (dup !== undefined) {
-      errors.push(`${line}行目: ${dup}行目と同じスキル（作業工程・内容・基準が同じ）です`)
-      continue
-    }
-    seenKeys.set(k, line)
-    const ex = existingByKey.get(k)
+    if (name && dup !== undefined) problem(`${dup}行目と同じスキル（作業工程・内容・基準が同じ）です。どちらかの基準の文を変えてください`)
+    else if (name) seenKeys.set(k, line)
+    const ex = name ? existingByKey.get(k) : undefined
     rows.push({
       line,
       name,
@@ -1366,10 +1381,13 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
       requiredCount,
       levels,
       existing: ex ? { requirement: ex.requirement, skill: ex.skill } : undefined,
+      problems,
+      badCells,
+      badCount,
     })
   }
   if (people.some((p) => p.status === 'other')) {
-    warnings.push('別のチームに所属している人がいます。評価は登録しますが、このチームの表には出ません（移すときは「名簿をまとめて登録」を使ってください）')
+    warnings.push('別のチームに所属している人がいます（下の表で「別のチーム」の印）。評価は登録しますが、このチームの表には出ません（移すときは「名簿をまとめて登録」を使ってください）')
   }
   return { people, rows, errors, warnings }
 }

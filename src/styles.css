@@ -663,6 +663,15 @@ a.dash-rate { margin: -4px -6px; padding: 4px 6px; }
 .roster-tag.import-new { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .roster-tag.import-other { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
 .warn-text { color: var(--warn); margin: 4px 0 0; font-size: 13px; }
+.import-error-summary { background: var(--alert-soft); border: 1px solid var(--alert); border-radius: var(--radius); padding: 8px 10px; margin: 8px 0; font-size: 13px; }
+.import-bad-sample { color: var(--alert); font-weight: 700; }
+.import-only-errors { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+.import-table tr.import-error-row > td { background: var(--alert-soft); }
+.import-table tr > td.import-bad { background: var(--alert); color: #fff; font-weight: 700; }
+.import-line { display: block; font-size: 10px; }
+.import-missing { color: var(--alert); font-weight: 700; }
+.import-status { min-width: 240px; }
+.import-problem { color: var(--alert); font-weight: 700; }
 .roster-tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--muted); }
 .roster-tag.roster-new { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .roster-tag.roster-move { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
