@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { orgLabel, parseSkillImport, skillImportAssessments, type Dataset } from './calc'
+import { ALL_TAB, orgLabel, parseSkillImport, teamTabs, skillImportAssessments, type Dataset } from './calc'
 import { registerSkillImport } from './data'
 import { Dialog, today } from './ui'
 
@@ -12,11 +12,14 @@ const PERSON_LABEL = { team: 'このチーム', other: '別のチーム', new: '
 export function SkillImportDialog({
   data,
   orgId,
+  initialTabId,
   onClose,
   onSaved,
 }: {
   data: Dataset
   orgId: string
+  /** チーム画面で開いていたタブ(all のときは未選択) */
+  initialTabId?: string
   onClose: () => void
   onSaved: (message: string) => void
 }) {
@@ -26,6 +29,11 @@ export function SkillImportDialog({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [onlyErrors, setOnlyErrors] = useState(false)
+  const tabs = teamTabs(data, orgId)
+  const [tabId, setTabId] = useState(
+    initialTabId && initialTabId !== ALL_TAB && tabs.some((t) => t.id === initialTabId) ? initialTabId : '',
+  )
+  const tabName = tabs.find((t) => t.id === tabId)?.name
 
   const plan = parseSkillImport(data, orgId, text)
   const adds = skillImportAssessments(data, plan)
@@ -40,7 +48,7 @@ export function SkillImportDialog({
     setSaving(true)
     setError(undefined)
     try {
-      const r = await registerSkillImport(data, orgId, plan, assessedOn)
+      const r = await registerSkillImport(data, orgId, plan, assessedOn, tabId || null)
       onSaved(
         `Excel から取り込みました（スキル 新規 ${r.newSkills}件・更新 ${r.updatedSkills}件、評価 ${r.assessments}件` +
           (r.newPeople ? `、新しい人 ${r.newPeople}名` : '') +
@@ -70,6 +78,24 @@ export function SkillImportDialog({
           placeholder="ここに Excel からコピーした表を貼り付けます（Ctrl+V）"
           className="import-text"
         />
+      </div>
+      <div className="field">
+        <label htmlFor="import-tab">入れるタブ</label>
+        <select id="import-tab" value={tabId} onChange={(e) => setTabId(e.target.value)} style={{ width: 'auto' }}>
+          <option value="">タブに入れない（all にだけ表示）</option>
+          {tabs.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <p className="hint">
+          {tabs.length === 0
+            ? 'このチームにはまだタブがありません。先にチーム画面でタブを作ると、取り込んだスキルをタブに入れられます。'
+            : tabName
+              ? `取り込んだスキルは「${tabName}」タブに入り、all にも表示されます（まだどのタブにも入っていない既存のスキルも「${tabName}」へ入れます。別のタブに入っているスキルは動かしません）。`
+              : 'all にだけ表示されます。あとからチーム画面でタブに入れることもできます。'}
+        </p>
       </div>
       <div className="field">
         <label htmlFor="import-date">評価日</label>

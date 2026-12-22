@@ -34,7 +34,7 @@ type DialogState =
   | { kind: 'licenseTypes' }
   | { kind: 'teamSkill'; orgId: string; requirementId?: string; tabId?: string | null }
   | { kind: 'teamTabs'; orgId: string }
-  | { kind: 'skillImport'; orgId: string }
+  | { kind: 'skillImport'; orgId: string; tabId?: string }
   /** 氏名の追加(orgId)・編集と削除(personId) */
   | { kind: 'person'; orgId?: string; personId?: string }
   | { kind: 'addOrg'; departmentId?: string }
@@ -254,7 +254,7 @@ export default function App({ user }: { user: User }) {
             onEditSkill={(requirementId) => setDialog({ kind: 'teamSkill', orgId: teamId, requirementId })}
             onManageTabs={() => setDialog({ kind: 'teamTabs', orgId: teamId })}
             onAddPerson={() => setDialog({ kind: 'person', orgId: teamId })}
-            onImportExcel={() => setDialog({ kind: 'skillImport', orgId: teamId })}
+            onImportExcel={(tabId) => setDialog({ kind: 'skillImport', orgId: teamId, tabId })}
             onToast={toast}
           />
         ) : (
@@ -339,7 +339,7 @@ export default function App({ user }: { user: User }) {
         />
       )}
       {dialog?.kind === 'skillImport' && (
-        <SkillImportDialog data={data} orgId={dialog.orgId} onClose={() => setDialog(undefined)} onSaved={toast} />
+        <SkillImportDialog data={data} orgId={dialog.orgId} initialTabId={dialog.tabId} onClose={() => setDialog(undefined)} onSaved={toast} />
       )}
       {dialog?.kind === 'roster' && (
         <RosterDialog data={data} onClose={() => setDialog(undefined)} onSaved={toast} />

@@ -577,6 +577,8 @@ export async function registerSkillImport(
   orgId: string,
   plan: SkillImportPlan,
   assessedOn: string,
+  /** 取り込んだスキルを入れるタブ(null はタブに入れない＝all にだけ出る) */
+  tabId: string | null = null,
 ): Promise<{ newPeople: number; newSkills: number; updatedSkills: number; assessments: number }> {
   const result = { newPeople: 0, newSkills: 0, updatedSkills: 0, assessments: 0 }
   let batch = writeBatch(db)
@@ -612,8 +614,13 @@ export async function registerSkillImport(
         batch.update(doc(db, 'skills', skill.id), { frequency: row.frequency })
         await step()
       }
-      if (requirement.requiredCount !== row.requiredCount) {
-        batch.update(doc(db, 'requirements', requirement.id), { requiredCount: row.requiredCount })
+      // タブ未分類のスキルだけ選んだタブへ入れる(すでに別のタブに入れたスキルは動かさない)
+      const moveTab = tabId && !requirement.tabId
+      if (requirement.requiredCount !== row.requiredCount || moveTab) {
+        batch.update(doc(db, 'requirements', requirement.id), {
+          requiredCount: row.requiredCount,
+          ...(moveTab ? { tabId } : {}),
+        })
         await step()
       }
       result.updatedSkills++
@@ -630,7 +637,7 @@ export async function registerSkillImport(
       masteryLevel: MASTERY_LEVEL,
       isActive: true,
       order: ++order,
-      tabId: null,
+      tabId,
     })
     skillIds.push(ref.id)
     versions.push(1)

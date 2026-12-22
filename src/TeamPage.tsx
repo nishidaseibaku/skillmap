@@ -45,7 +45,8 @@ export function TeamPage({
   onEditSkill: (requirementId: string) => void
   onManageTabs: () => void
   onAddPerson: () => void
-  onImportExcel: () => void
+  /** 開いているタブを渡す(取り込んだスキルをそのタブに入れる初期値) */
+  onImportExcel: (tabKey: string) => void
   onToast: (message: string) => void
 }) {
   const [dragId, setDragId] = useState<string>()
@@ -189,7 +190,7 @@ export function TeamPage({
           </p>
         </div>
         <div className="head-actions">
-          <button type="button" className="btn" onClick={onImportExcel}>
+          <button type="button" className="btn" onClick={() => onImportExcel(tabKey)}>
             Excel から取り込む
           </button>
           <button type="button" className="btn" onClick={onAddPerson}>
