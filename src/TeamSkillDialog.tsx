@@ -10,6 +10,7 @@ export function TeamSkillDialog({
   orgId,
   requirementId,
   initialTabId,
+  placeAfter,
   onClose,
   onSaved,
 }: {
@@ -18,6 +19,8 @@ export function TeamSkillDialog({
   requirementId?: string
   /** 追加時に選んでおくタブ(表示中のタブ)。all・未分類は null */
   initialTabId?: string | null
+  /** 「この下に作業内容を追加」から開いたとき: afterId の行のすぐ下に入れる。スキル名とタブはその行から引き継ぐ */
+  placeAfter?: { afterId: string; orderedIds: string[] }
   onClose: () => void
   onSaved: (message: string) => void
 }) {
@@ -25,6 +28,8 @@ export function TeamSkillDialog({
   const requirement = requirementId ? data.requirements.find((r) => r.id === requirementId) : undefined
   const skill = requirement ? data.skills.find((s) => s.id === requirement.skillId) : undefined
   const editing = !!(requirement && skill)
+  const afterReq = placeAfter ? data.requirements.find((r) => r.id === placeAfter.afterId) : undefined
+  const afterSkill = afterReq ? data.skills.find((s) => s.id === afterReq.skillId) : undefined
 
   // 追加したスキルはチームの一覧の末尾に置く
   const nextOrder =
@@ -33,7 +38,7 @@ export function TeamSkillDialog({
     ? data.skillVersions.filter((v) => v.skillId === skill.id).sort((a, b) => b.version - a.version)
     : []
 
-  const [name, setName] = useState(skill?.name ?? '')
+  const [name, setName] = useState(skill?.name ?? afterSkill?.name ?? '')
   const [workContent, setWorkContent] = useState(skill?.workContent ?? '')
   const [criteria, setCriteria] = useState(skill?.criteria ?? '')
   const [important, setImportant] = useState(skill?.important ?? false)
@@ -41,7 +46,7 @@ export function TeamSkillDialog({
   const [count, setCount] = useState(String(requirement?.requiredCount ?? 1))
   const tabs = teamTabs(data, orgId)
   const [tabId, setTabId] = useState<string>(() => {
-    const t = requirement ? requirement.tabId : initialTabId
+    const t = requirement ? requirement.tabId : afterReq ? afterReq.tabId : initialTabId
     return t && tabs.some((x) => x.id === t) ? t : ''
   })
   const [saving, setSaving] = useState(false)
@@ -104,15 +109,30 @@ export function TeamSkillDialog({
       })
     }
     return run(
-      () => createSkillForTeam({ skill: input, orgId, requiredCount: countNum, order: nextOrder, tabId: tab }),
-      `スキル「${input.name}」を${org.name}に追加しました`,
+      () =>
+        createSkillForTeam({
+          skill: input,
+          orgId,
+          requiredCount: countNum,
+          order: nextOrder,
+          tabId: tab,
+          placeAfter: afterReq ? placeAfter : undefined,
+        }),
+      afterReq
+        ? `「${input.name}」に作業内容${input.workContent ? `「${input.workContent}」` : ''}を追加しました`
+        : `スキル「${input.name}」を${org.name}に追加しました`,
     )
   }
 
   return (
-    <Dialog title={editing ? 'スキルを編集' : 'スキルを追加'} onClose={onClose} wide>
+    <Dialog title={editing ? 'スキルを編集' : afterReq ? '作業内容を追加' : 'スキルを追加'} onClose={onClose} wide>
       <form onSubmit={submit} noValidate>
         <>
+            {afterReq && afterSkill && (
+              <p className="dialog-sub">
+                「{afterSkill.name}」の{afterSkill.workContent ? <>「{afterSkill.workContent}」の</> : null}すぐ下に入れます。
+              </p>
+            )}
             <div className="field">
               <label htmlFor="ts-name">スキル名</label>
               <input id="ts-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />

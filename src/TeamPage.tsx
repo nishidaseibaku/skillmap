@@ -7,6 +7,8 @@ import {
   clusterByName,
   groupRowsByTab,
   moveSkillRow,
+  moveBlock,
+  workGroupKey,
   skillNameSpans,
   workContentSpans,
   currentAssessment,
@@ -41,7 +43,7 @@ export function TeamPage({
   orgId: string
   onEvaluate: (personId: string, skillId: string) => void
   /** tabId: 表示中のタブ(all のときは null)。追加したスキルをそのタブに入れる */
-  onAddSkill: (tabId: string | null) => void
+  onAddSkill: (tabId: string | null, placeAfter?: { afterId: string; orderedIds: string[] }) => void
   onEditSkill: (requirementId: string) => void
   onManageTabs: () => void
   onAddPerson: () => void
@@ -51,6 +53,8 @@ export function TeamPage({
 }) {
   const [dragId, setDragId] = useState<string>()
   const [over, setOver] = useState<{ id: string; after: boolean }>()
+  // 作業内容のまとまりごと動かしているときの行(1行だけ動かすときは undefined)
+  const [dragBlock, setDragBlock] = useState<string[]>()
   // 選んだタブはチームごとに覚えておく(チームを行き来しても戻る)
   const [tabByOrg, setTabByOrg] = useState<Record<string, string>>({})
   const [staffKind, setStaffKind] = useState<StaffKind>('社員')
@@ -79,6 +83,21 @@ export function TeamPage({
   // 並び替えは同じまとまり(タブ)の中だけ。別のタブへ移すときはスキルの編集画面でタブを選ぶ
   const groupOf = new Map(groups.flatMap((g, gi) => g.rows.map((r) => [r.requirement.id, gi] as const)))
   const sameGroup = (a: string, b: string) => groupOf.get(a) === groupOf.get(b)
+  // 作業内容のまとまり(同じスキル名・同じ作業内容の行)。チーム全体の並び順で持つ
+  const workKeyById = new Map(allRows.map((r) => [r.requirement.id, workGroupKey(r.skill, r.requirement.id)]))
+  const workIdsByKey = new Map<string, string[]>()
+  for (const r of allRows) {
+    const k = workKeyById.get(r.requirement.id)!
+    workIdsByKey.set(k, [...(workIdsByKey.get(k) ?? []), r.requirement.id])
+  }
+  const workIdsOf = (id: string) => workIdsByKey.get(workKeyById.get(id) ?? '') ?? [id]
+  const sameName = (a: string, b: string) => nameOf(a).trim() === nameOf(b).trim()
+
+  /** 「＋」: 押した作業内容のまとまりのすぐ下に、同じスキルの作業内容を追加する */
+  function addWorkBelow(id: string) {
+    const block = workIdsOf(id)
+    onAddSkill(tabKey === ALL_TAB ? null : tabKey, { afterId: block[block.length - 1], orderedIds: allIds })
+  }
   const columnCount = 10 + members.length
 
   // 並び順はチーム全体で1つ。タブで絞り込んでいても、全体の並びの中で動かして保存する
@@ -149,21 +168,46 @@ export function TeamPage({
 
   const endDrag = () => {
     setDragId(undefined)
+    setDragBlock(undefined)
     setOver(undefined)
   }
 
   function onRowDragOver(e: DragEvent<HTMLTableRowElement>, id: string) {
     if (!dragId || !sameGroup(dragId, id)) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const after = e.clientY > rect.top + rect.height / 2
+    if (dragBlock) {
+      // 作業内容ごと動かすのは同じスキルの中だけ。入れる位置は相手の作業内容のまとまりの前か後ろ
+      if (dragBlock.includes(id) || !sameName(dragId, id)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      const target = workIdsOf(id).filter((x) => ids.includes(x))
+      setOver({ id: after ? target[target.length - 1] : target[0], after })
+      return
+    }
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
-    const rect = e.currentTarget.getBoundingClientRect()
-    setOver({ id, after: e.clientY > rect.top + rect.height / 2 })
+    setOver({ id, after })
   }
 
   function onRowDrop(e: DragEvent<HTMLTableRowElement>) {
     e.preventDefault()
-    if (dragId && over && dragId !== over.id) persist(moveSkillRow(allIds, nameOf, dragId, over.id, over.after))
+    if (dragBlock && over) persist(moveBlock(allIds, dragBlock, workIdsOf(over.id), over.after))
+    else if (dragId && over && dragId !== over.id) persist(moveSkillRow(allIds, nameOf, dragId, over.id, over.after))
     endDrag()
+  }
+
+  // 作業内容の ⋮⋮ を ↑↓ キーで動かす。隣の作業内容のまとまりと入れ替える(同じスキルの中だけ)
+  function onWorkHandleKeyDown(e: KeyboardEvent<HTMLButtonElement>, id: string) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    e.preventDefault()
+    const block = workIdsOf(id)
+    const shown = block.filter((x) => ids.includes(x))
+    const edge = e.key === 'ArrowUp' ? ids.indexOf(shown[0]) - 1 : ids.indexOf(shown[shown.length - 1]) + 1
+    const target = ids[edge]
+    if (target && sameGroup(id, target) && sameName(id, target)) {
+      persist(moveBlock(allIds, block, workIdsOf(target), e.key === 'ArrowDown'))
+    }
   }
 
   // キーボードでも並べ替えられるようにする(↑↓)。表示中の行の隣と入れ替える
@@ -332,11 +376,13 @@ export function TeamPage({
                     const workSpan = workSpans[ri]
                     const dropClass =
                       over?.id === id && dragId !== id ? (over.after ? ' drop-after' : ' drop-before') : ''
+                    const isDragging = dragBlock ? dragBlock.includes(id) : dragId === id
+                    const hasWork = !!r.skill.workContent?.trim()
                     const shared = usedInTeams(r.skill.id) > 1
                     return (
                       <tr
                         key={id}
-                        className={`${dragId === id ? 'dragging' : ''}${dropClass}${r.shortage > 0 ? ' row-short' : ''}`}
+                        className={`${isDragging ? 'dragging' : ''}${dropClass}${r.shortage > 0 ? ' row-short' : ''}`}
                         onDragOver={(e) => onRowDragOver(e, id)}
                         onDrop={onRowDrop}
                         title="クリックして編集"
@@ -419,7 +465,41 @@ export function TeamPage({
                             rowSpan={workSpan}
                             title={workSpan > 1 ? '編集したい行（基準など）をクリックしてください' : undefined}
                           >
-                            {r.skill.workContent}
+                            <div className="work-cell">
+                              <span className="work-text">{r.skill.workContent}</span>
+                              <span className="work-tools">
+                                {hasWork && (
+                                  <button
+                                    type="button"
+                                    className="drag-handle work-handle"
+                                    draggable
+                                    title="ドラッグして、この作業内容（基準をまとめて）を並び替え（↑↓キーでも移動できます）"
+                                    aria-label={`作業内容「${r.skill.workContent}」をまとめて並び替え。上下キーで移動`}
+                                    onDragStart={(e) => {
+                                      e.dataTransfer.effectAllowed = 'move'
+                                      e.dataTransfer.setData('text/plain', id)
+                                      const tr = e.currentTarget.closest('tr')
+                                      if (tr) e.dataTransfer.setDragImage(tr, 16, 16)
+                                      setDragId(id)
+                                      setDragBlock(workIdsOf(id))
+                                    }}
+                                    onDragEnd={endDrag}
+                                    onKeyDown={(e) => onWorkHandleKeyDown(e, id)}
+                                  >
+                                    ⋮⋮
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="work-add"
+                                  title={`「${r.skill.name}」に作業内容を追加して、この下に入れます`}
+                                  aria-label={`「${r.skill.name}」の${hasWork ? `「${r.skill.workContent}」の` : ''}下に作業内容を追加`}
+                                  onClick={() => addWorkBelow(id)}
+                                >
+                                  ＋ 下に追加
+                                </button>
+                              </span>
+                            </div>
                           </td>
                         )}
                         <td className="criteria-cell">{r.skill.criteria}</td>

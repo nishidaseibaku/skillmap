@@ -324,6 +324,17 @@ tr.inactive td { color: var(--muted); }
 .drag-handle:hover { color: var(--text); background: var(--accent-soft); }
 .drag-handle:active { cursor: grabbing; }
 .matrix tr.dragging { opacity: 0.4; }
+/* 作業内容のセル: 文と、並び替え(⋮⋮)・「＋ 下に追加」。ボタンは行にマウスを乗せたとき・フォーカス時に出す */
+.work-cell { display: flex; flex-direction: column; gap: 4px; }
+.work-tools { display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity 0.1s; }
+.matrix tbody tr:hover .work-tools,
+.matrix tbody tr:focus-within .work-tools,
+.work-cell:hover .work-tools { opacity: 1; }
+.work-add {
+  background: var(--surface, #fff); border: 1px dashed var(--accent); color: var(--accent); border-radius: 4px;
+  padding: 1px 6px; font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+.work-add:hover { background: var(--accent-soft); }
 .matrix tr.drop-before > * { box-shadow: inset 0 3px 0 var(--accent); }
 .matrix tr.drop-after > * { box-shadow: inset 0 -3px 0 var(--accent); }
 

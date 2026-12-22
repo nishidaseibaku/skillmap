@@ -32,7 +32,13 @@ type DialogState =
   | { kind: 'training'; personId: string; courseId?: string; trainingId?: string }
   | { kind: 'trainingCourses' }
   | { kind: 'licenseTypes' }
-  | { kind: 'teamSkill'; orgId: string; requirementId?: string; tabId?: string | null }
+  | {
+      kind: 'teamSkill'
+      orgId: string
+      requirementId?: string
+      tabId?: string | null
+      placeAfter?: { afterId: string; orderedIds: string[] }
+    }
   | { kind: 'teamTabs'; orgId: string }
   | { kind: 'skillImport'; orgId: string; tabId?: string }
   /** 氏名の追加(orgId)・編集と削除(personId) */
@@ -250,7 +256,7 @@ export default function App({ user }: { user: User }) {
             data={data}
             orgId={teamId}
             onEvaluate={(personId, skillId) => setDialog({ kind: 'assess', personId, skillId })}
-            onAddSkill={(tabId) => setDialog({ kind: 'teamSkill', orgId: teamId, tabId })}
+            onAddSkill={(tabId, placeAfter) => setDialog({ kind: 'teamSkill', orgId: teamId, tabId, placeAfter })}
             onEditSkill={(requirementId) => setDialog({ kind: 'teamSkill', orgId: teamId, requirementId })}
             onManageTabs={() => setDialog({ kind: 'teamTabs', orgId: teamId })}
             onAddPerson={() => setDialog({ kind: 'person', orgId: teamId })}
@@ -311,6 +317,7 @@ export default function App({ user }: { user: User }) {
           orgId={dialog.orgId}
           requirementId={dialog.requirementId}
           initialTabId={dialog.tabId}
+          placeAfter={dialog.placeAfter}
           onClose={() => setDialog(undefined)}
           onSaved={toast}
         />

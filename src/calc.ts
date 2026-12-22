@@ -290,6 +290,34 @@ export function moveId(ids: string[], from: string, to: string, after: boolean):
 /** スキル名をまとめる単位(前後の空白は無視) */
 export const skillNameKey = (name: string) => name.trim()
 
+/** 作業内容のまとまりのキー(スキル名+作業内容)。作業内容が空の行は1行ずつ(id)で別扱い */
+export function workGroupKey(skill: { name: string; workContent?: string }, id: string): string {
+  const w = (skill.workContent ?? '').trim()
+  return w ? `${skillNameKey(skill.name)}\u0000${w}` : `\u0001${id}`
+}
+
+/**
+ * 複数の行(作業内容のまとまり)をまとめて動かす。target のまとまりの前(後)に入れる。
+ * target が block に含まれるとき・見つからないときは元のまま
+ */
+export function moveBlock(order: string[], block: string[], target: string[], after: boolean): string[] {
+  const moving = new Set(block)
+  if (block.length === 0 || target.some((id) => moving.has(id))) return order
+  const rest = order.filter((id) => !moving.has(id))
+  const idx = rest.indexOf(after ? target[target.length - 1] : target[0])
+  if (idx < 0) return order
+  rest.splice(after ? idx + 1 : idx, 0, ...block.filter((id) => order.includes(id)))
+  return rest
+}
+
+/** newId を afterId のすぐ後ろに入れた並び(afterId が無ければ末尾) */
+export function insertAfter(order: string[], afterId: string, newId: string): string[] {
+  const rest = order.filter((id) => id !== newId)
+  const idx = rest.indexOf(afterId)
+  rest.splice(idx < 0 ? rest.length : idx + 1, 0, newId)
+  return rest
+}
+
 /**
  * 同じスキル名の行を、最初に出てくる位置に寄せて並べる(離れていてもまとめる)。
  * 名前ごとの中、名前どうしの順は元の並び順のまま

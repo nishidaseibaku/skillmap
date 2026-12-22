@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, orderMembers, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, orderMembers, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -801,5 +801,18 @@ describe('orderMembers', () => {
     const ps = [d.persons[0], d.persons[1], d.persons[2]]
     expect(orderMembers(ps, ['p3', 'p1']).map((p) => p.id)).toEqual(['p3', 'p1', 'p2'])
     expect(orderMembers(ps, undefined).map((p) => p.id)).toEqual(['p1', 'p2', 'p3'])
+  })
+})
+
+describe('moveBlock / insertAfter', () => {
+  it('作業内容のまとまりを、相手のまとまりの前か後ろへまとめて動かす', () => {
+    const order = ['a1', 'a2', 'b1', 'c1', 'c2']
+    expect(moveBlock(order, ['c1', 'c2'], ['a1', 'a2'], false)).toEqual(['c1', 'c2', 'a1', 'a2', 'b1'])
+    expect(moveBlock(order, ['a1', 'a2'], ['b1'], true)).toEqual(['b1', 'a1', 'a2', 'c1', 'c2'])
+    expect(moveBlock(order, ['a1', 'a2'], ['a2'], true)).toEqual(order)
+  })
+  it('新しい行を指定した行のすぐ後ろに入れる(見つからなければ末尾)', () => {
+    expect(insertAfter(['a', 'b', 'c'], 'a', 'n')).toEqual(['a', 'n', 'b', 'c'])
+    expect(insertAfter(['a', 'b'], 'x', 'n')).toEqual(['a', 'b', 'n'])
   })
 })

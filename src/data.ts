@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore'
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
-import { activeMembers, orderMembers, skillImportAssessments, type Dataset, type RosterEntry, type SkillImportPlan } from './calc'
+import { activeMembers, insertAfter, orderMembers, skillImportAssessments, type Dataset, type RosterEntry, type SkillImportPlan } from './calc'
 import type { Assessment, Certificate, Frequency, Goal, Level, PartnerRank, Skill } from './types'
 
 const NAMES = [
@@ -163,9 +163,20 @@ export async function createSkillForTeam(args: {
   requiredCount: number
   order: number
   tabId: string | null
+  /** 指定すると、afterId の行のすぐ下に入れる(orderedIds はチームの今の並び。まとめて付け直す) */
+  placeAfter?: { afterId: string; orderedIds: string[] }
 }): Promise<void> {
   const batch = writeBatch(db)
   const skillRef = doc(collection(db, 'skills'))
+  const reqRef = doc(collection(db, 'requirements'))
+  let order = args.order
+  if (args.placeAfter) {
+    const next = insertAfter(args.placeAfter.orderedIds, args.placeAfter.afterId, reqRef.id)
+    next.forEach((id, i) => {
+      if (id === reqRef.id) order = i + 1
+      else batch.update(doc(db, 'requirements', id), { order: i + 1 })
+    })
+  }
   batch.set(skillRef, { ...args.skill, isActive: true, version: 1 })
   batch.set(doc(collection(db, 'skillVersions')), {
     skillId: skillRef.id,
@@ -173,13 +184,13 @@ export async function createSkillForTeam(args: {
     ...args.skill,
     createdAt: Date.now(),
   })
-  batch.set(doc(collection(db, 'requirements')), {
+  batch.set(reqRef, {
     orgId: args.orgId,
     skillId: skillRef.id,
     requiredCount: args.requiredCount,
     masteryLevel: MASTERY_LEVEL,
     isActive: true,
-    order: args.order,
+    order,
     tabId: args.tabId,
   })
   await batch.commit()
