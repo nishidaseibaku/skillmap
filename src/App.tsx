@@ -13,6 +13,7 @@ import { TeamTabsDialog } from './TeamTabsDialog'
 import { PersonDialog } from './PersonDialog'
 import { AddOrgDialog } from './AddOrgDialog'
 import { StructureDialog } from './StructureDialog'
+import { StructureEditDialog } from './StructureEditDialog'
 import { RosterDialog } from './RosterDialog'
 import { SkillImportDialog } from './SkillImportDialog'
 import { TransferDialog } from './TransferDialog'
@@ -39,6 +40,7 @@ type DialogState =
   | { kind: 'person'; orgId?: string; personId?: string }
   | { kind: 'addOrg'; departmentId?: string }
   | { kind: 'structure' }
+  | { kind: 'structureEdit' }
   | { kind: 'roster' }
   | undefined
 
@@ -178,6 +180,11 @@ export default function App({ user }: { user: User }) {
                   </li>
                 )
               })}
+              <li>
+                <button type="button" className="nav-add" onClick={() => setDialog({ kind: 'structureEdit' })}>
+                  ✎ 部門・チームを編集
+                </button>
+              </li>
               <li>
                 <button type="button" className="nav-add" onClick={() => setDialog({ kind: 'structure' })}>
                   ＋ 部門・チームをまとめて登録
@@ -343,6 +350,9 @@ export default function App({ user }: { user: User }) {
       )}
       {dialog?.kind === 'roster' && (
         <RosterDialog data={data} onClose={() => setDialog(undefined)} onSaved={toast} />
+      )}
+      {dialog?.kind === 'structureEdit' && (
+        <StructureEditDialog data={data} onClose={() => setDialog(undefined)} onSaved={toast} />
       )}
       {dialog?.kind === 'structure' && (
         <StructureDialog data={data} onClose={() => setDialog(undefined)} onSaved={toast} />

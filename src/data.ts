@@ -665,6 +665,48 @@ export async function addOrg(name: string, departmentId: string | null, order: n
   return ref.id
 }
 
+// ---- 部門・チームの編集(名前の変更・部門の移動・並べ替え・削除) ----
+// 削除は物理削除せず isActive=false にする。チームの所属履歴・評価・スキルは残る。
+
+export async function renameDepartment(id: string, name: string): Promise<void> {
+  await updateDoc(doc(db, 'departments', id), { name })
+}
+
+export async function renameOrg(id: string, name: string): Promise<void> {
+  await updateDoc(doc(db, 'orgs', id), { name })
+}
+
+/** チームを別の部門へ移す(移した先の末尾に置く)。null は部門なし */
+export async function moveOrg(id: string, departmentId: string | null, order: number): Promise<void> {
+  await updateDoc(doc(db, 'orgs', id), { departmentId, order })
+}
+
+/** 部門の並び順を保存する(渡した順に 1, 2, 3…) */
+export async function reorderDepartments(orderedIds: string[]): Promise<void> {
+  const batch = writeBatch(db)
+  orderedIds.forEach((id, i) => batch.update(doc(db, 'departments', id), { order: i + 1 }))
+  await batch.commit()
+}
+
+/** 部門内のチームの並び順を保存する(渡した順に 1, 2, 3…) */
+export async function reorderOrgs(orderedIds: string[]): Promise<void> {
+  const batch = writeBatch(db)
+  orderedIds.forEach((id, i) => batch.update(doc(db, 'orgs', id), { order: i + 1 }))
+  await batch.commit()
+}
+
+export async function addDepartment(name: string, order: number): Promise<void> {
+  await addDoc(collection(db, 'departments'), { name, order, isActive: true })
+}
+
+export async function removeDepartment(id: string): Promise<void> {
+  await updateDoc(doc(db, 'departments', id), { isActive: false })
+}
+
+export async function removeOrg(id: string): Promise<void> {
+  await updateDoc(doc(db, 'orgs', id), { isActive: false })
+}
+
 /**
  * 部門とチームをまとめて登録する(1回の書込みで原子的に)。
  * - 同名の部門があればそれを使い、無ければ作る
