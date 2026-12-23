@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { criteriaAt, currentAssessment, currentAssignment, isStaleCriteria, skillAssessors, type Dataset } from './calc'
+import { currentAssessment, currentAssignment, skillAssessors, type Dataset } from './calc'
 import { addAssessment, touchOrgs } from './data'
 import { Dialog, LevelBadge, today } from './ui'
 import { LEVELS, type Level } from './types'
@@ -25,6 +25,8 @@ export function AssessmentDialog({
   const [level, setLevel] = useState<Level | undefined>(current?.level)
   /** 今の評価を取り消して未評価に戻す(選んでいたレベルをもう一度押して外した) */
   const clearing = level === undefined && !!current
+  /** 今と同じレベル。履歴はレベルが変わったときだけ残すので、保存しない */
+  const unchanged = !!current && level === current.level
   const [assessedOn, setAssessedOn] = useState(today())
   // 評価者は、そのスキルがレベル4(指導可)の人から選ぶ。4の人がいないときだけ自由記入
   const assessors = useMemo(() => skillAssessors(data, skillId, personId), [data, skillId, personId])
@@ -59,7 +61,7 @@ export function AssessmentDialog({
   async function submit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
-    if (invalid || (level === undefined && !clearing) || saving) return
+    if (invalid || unchanged || (level === undefined && !clearing) || saving) return
     setSaving(true)
     setError(undefined)
     try {
@@ -70,7 +72,6 @@ export function AssessmentDialog({
         assessedOn,
         assessor: assessor.trim(),
         basis: '', // 根拠の記入はしない運用(項目は過去の記録との互換のため残す)
-        skillVersion: skill.version ?? 1,
       })
       // 評価はその人の現所属チームのマトリクスに出るので、そのチームの更新日を更新する
       await touchOrgs([currentAssignment(data.assignments, personId)?.orgId])
@@ -135,6 +136,11 @@ export function AssessmentDialog({
               レベルを選んでいません。このまま保存すると、今の評価を取り消して「未評価（ー）」に戻します。
             </p>
           )}
+          {unchanged && (
+            <p className="muted hint" role="status">
+              今と同じレベルです。レベルを変えると保存できます（履歴はレベルが変わったときだけ残ります）。
+            </p>
+          )}
           {touched && problems.level && <p className="error-text">{problems.level}</p>}
         </fieldset>
 
@@ -185,12 +191,9 @@ export function AssessmentDialog({
               {history.map((h) => (
                 <li key={h.id}>
                   {h.level === null ? <span className="tag">取り消し</span> : <LevelBadge level={h.level} compact />}{' '}
-                  <span className="tag">基準 v{h.skillVersion ?? 1}</span>
-                  {isStaleCriteria(data, h) && <span className="tag tag-draft">旧基準</span>}{' '}
                   <span className="muted">
                     {h.assessedOn} / {h.assessor}
                   </span>
-                  {isStaleCriteria(data, h) && <div className="basis">当時の基準: {criteriaAt(data, h)}</div>}
                   {h.basis && <div className="basis">{h.basis}</div>}
                 </li>
               ))}
@@ -208,7 +211,7 @@ export function AssessmentDialog({
           <button type="button" className="btn" onClick={onClose} disabled={saving}>
             キャンセル
           </button>
-          <button type="submit" className="btn primary" disabled={saving}>
+          <button type="submit" className="btn primary" disabled={saving || unchanged}>
             {saving ? '保存中…' : error ? '再試行して保存' : clearing ? '評価を取り消して保存' : '保存'}
           </button>
         </div>

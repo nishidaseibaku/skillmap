@@ -166,7 +166,6 @@ tbody tr:last-child > * { border-bottom: 0; }
   width: 26px; height: 26px; padding: 0; justify-content: center; border-radius: 50%;
 }
 .level.compact b { background: none; width: auto; height: auto; }
-.level.dashed { border: 2px dashed var(--muted); }
 .level-1 { background: var(--l1); }
 .level-2 { background: var(--l2); }
 .level-3 { background: var(--l3); }

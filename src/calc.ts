@@ -12,7 +12,6 @@ import type {
   Requirement,
   Skill,
   SkillTab,
-  SkillVersion,
   Training,
   TrainingCourse,
   TrainingStatus,
@@ -25,7 +24,6 @@ export interface Dataset {
   orgs: Org[]
   assignments: Assignment[]
   skills: Skill[]
-  skillVersions: SkillVersion[]
   requirements: Requirement[]
   assessments: Assessment[]
   personLicenses: PersonLicense[]
@@ -262,19 +260,6 @@ export function summarize(rows: TeamSkillRow[]) {
     short: rows.filter((r) => r.shortage > 0).length,
     total: rows.length,
   }
-}
-
-/** 評価時点の版の基準。版の記録が無ければ undefined */
-export function criteriaAt(data: Dataset, a: Assessment): string | undefined {
-  const v = a.skillVersion ?? 1
-  return data.skillVersions.find((x) => x.skillId === a.skillId && x.version === v)?.criteria
-}
-
-/** 評価時点から基準が変わっているか(名称・コアの変更だけでは旧基準にしない) */
-export function isStaleCriteria(data: Dataset, a: Assessment): boolean {
-  const skill = data.skills.find((s) => s.id === a.skillId)
-  const then = criteriaAt(data, a)
-  return skill !== undefined && then !== undefined && then !== skill.criteria
 }
 
 /** ids から from を取り出し、to の前(after=false)または後(after=true)へ移した並びを返す */

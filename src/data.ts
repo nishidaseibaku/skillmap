@@ -12,7 +12,7 @@ import {
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
 import { activeMembers, insertAfter, orderMembers, skillImportAssessments, type Dataset, type RosterEntry, type SkillImportPlan } from './calc'
-import type { Assessment, Certificate, Frequency, Goal, Level, PartnerRank, Skill } from './types'
+import type { Assessment, Certificate, Frequency, Goal, Level, PartnerRank } from './types'
 
 const NAMES = [
   'persons',
@@ -20,7 +20,6 @@ const NAMES = [
   'orgs',
   'assignments',
   'skills',
-  'skillVersions',
   'requirements',
   'assessments',
   'personLicenses',
@@ -37,7 +36,6 @@ const empty = (): Dataset => ({
   orgs: [],
   assignments: [],
   skills: [],
-  skillVersions: [],
   requirements: [],
   assessments: [],
   personLicenses: [],
@@ -96,7 +94,6 @@ export interface NewAssessment {
   assessedOn: string
   assessor: string
   basis: string
-  skillVersion: number
 }
 
 /**
@@ -116,7 +113,7 @@ export async function touchOrgs(orgIds: (string | null | undefined)[]): Promise<
   }
 }
 
-/** 評価は上書きせず必ず新規ドキュメントとして追記する(§4) */
+/** 評価は上書きせず必ず新規ドキュメントとして追記する(§4)。レベルが変わったときだけ呼ぶ */
 export async function addAssessment(a: NewAssessment): Promise<void> {
   const body: Omit<Assessment, 'id'> = { ...a, createdAt: Date.now() }
   await addDoc(collection(db, 'assessments'), { ...body, serverCreatedAt: serverTimestamp() })
@@ -177,13 +174,7 @@ export async function createSkillForTeam(args: {
       else batch.update(doc(db, 'requirements', id), { order: i + 1 })
     })
   }
-  batch.set(skillRef, { ...args.skill, isActive: true, version: 1 })
-  batch.set(doc(collection(db, 'skillVersions')), {
-    skillId: skillRef.id,
-    version: 1,
-    ...args.skill,
-    createdAt: Date.now(),
-  })
+  batch.set(skillRef, { ...args.skill, isActive: true })
   batch.set(reqRef, {
     orgId: args.orgId,
     skillId: skillRef.id,
@@ -196,72 +187,31 @@ export async function createSkillForTeam(args: {
   await batch.commit()
 }
 
-/**
- * スキルの内容が変わっていれば新しい版を追記し、skills を最新版の内容に更新する。
- * 版は上書きしない。変更が無ければ適正人数だけ更新する。戻り値は新しい版番号(変更なしは undefined)。
- */
+/** スキルの内容と、このチームの適正人数・タブを更新する。変更の履歴は残さない(履歴を残すのは評価のレベルだけ) */
 export async function updateSkillAndRequirement(args: {
-  current: Skill
+  skillId: string
   skill: SkillInput
   requirementId: string
   requiredCount: number
   tabId: string | null
-}): Promise<number | undefined> {
-  const { current, skill } = args
-  const changed =
-    current.name !== skill.name ||
-    (current.workContent ?? '') !== skill.workContent ||
-    current.criteria !== skill.criteria ||
-    current.important !== skill.important ||
-    (current.foodSafety ?? false) !== skill.foodSafety
+}): Promise<void> {
   const batch = writeBatch(db)
-  let version: number | undefined
-  if (changed) {
-    version = current.version + 1
-    batch.set(doc(collection(db, 'skillVersions')), {
-      skillId: current.id,
-      version,
-      ...skill,
-      createdAt: Date.now(),
-    })
-    batch.update(doc(db, 'skills', current.id), { ...skill, version })
-  }
+  batch.update(doc(db, 'skills', args.skillId), { ...args.skill })
   batch.update(doc(db, 'requirements', args.requirementId), {
     requiredCount: args.requiredCount,
     tabId: args.tabId,
   })
   await batch.commit()
-  return version
 }
 
-/** コアスキルの指定だけを切り替える。内容の変更なので、ほかの変更と同じく新しい版を追記する。戻り値は新しい版番号 */
-export async function setSkillCore(current: Skill, important: boolean): Promise<number> {
-  return setSkillFlags(current, { important })
+/** コアスキルの指定だけを切り替える */
+export async function setSkillCore(skillId: string, important: boolean): Promise<void> {
+  await updateDoc(doc(db, 'skills', skillId), { important })
 }
 
-/** CCP・O-PRP の区分けだけを切り替える。コアと同じく新しい版を追記する */
-export async function setSkillFoodSafety(current: Skill, foodSafety: boolean): Promise<number> {
-  return setSkillFlags(current, { foodSafety })
-}
-
-async function setSkillFlags(current: Skill, flags: { important?: boolean; foodSafety?: boolean }): Promise<number> {
-  const important = flags.important ?? current.important
-  const foodSafety = flags.foodSafety ?? current.foodSafety ?? false
-  const version = current.version + 1
-  const batch = writeBatch(db)
-  batch.set(doc(collection(db, 'skillVersions')), {
-    skillId: current.id,
-    version,
-    name: current.name,
-    workContent: current.workContent ?? '',
-    criteria: current.criteria,
-    important,
-    foodSafety,
-    createdAt: Date.now(),
-  })
-  batch.update(doc(db, 'skills', current.id), { important, foodSafety, version })
-  await batch.commit()
-  return version
+/** CCP・O-PRP の区分けだけを切り替える */
+export async function setSkillFoodSafety(skillId: string, foodSafety: boolean): Promise<void> {
+  await updateDoc(doc(db, 'skills', skillId), { foodSafety })
 }
 
 // ---- チーム画面のタブ(スキルの分類) ----
@@ -602,7 +552,6 @@ export async function registerSkillImport(
       ops = 0
     }
   }
-  const now = Date.now()
   const personIds = plan.people.map((p) => p.person?.id)
   for (const [i, p] of plan.people.entries()) {
     if (p.person) continue
@@ -615,12 +564,10 @@ export async function registerSkillImport(
   }
   let order = Math.max(0, ...data.requirements.filter((r) => r.orgId === orgId && r.isActive).map((r) => r.order ?? 0))
   const skillIds: string[] = []
-  const versions: number[] = []
   for (const row of plan.rows) {
     if (row.existing) {
       const { skill, requirement } = row.existing
       skillIds.push(skill.id)
-      versions.push(skill.version)
       if ((skill.frequency ?? null) !== row.frequency) {
         batch.update(doc(db, 'skills', skill.id), { frequency: row.frequency })
         await step()
@@ -639,8 +586,7 @@ export async function registerSkillImport(
     }
     const content = { name: row.name, workContent: row.workContent, criteria: row.criteria, important: false, foodSafety: false }
     const ref = doc(collection(db, 'skills'))
-    batch.set(ref, { ...content, frequency: row.frequency, isActive: true, version: 1 })
-    batch.set(doc(collection(db, 'skillVersions')), { skillId: ref.id, version: 1, ...content, createdAt: now })
+    batch.set(ref, { ...content, frequency: row.frequency, isActive: true })
     batch.set(doc(collection(db, 'requirements')), {
       orgId,
       skillId: ref.id,
@@ -651,9 +597,8 @@ export async function registerSkillImport(
       tabId,
     })
     skillIds.push(ref.id)
-    versions.push(1)
     result.newSkills++
-    await step(3)
+    await step(2)
   }
   for (const a of skillImportAssessments(data, plan)) {
     const personId = personIds[a.personIndex]
@@ -665,7 +610,6 @@ export async function registerSkillImport(
       assessedOn,
       assessor: '',
       basis: 'Excel から取込',
-      skillVersion: versions[a.rowIndex],
       createdAt: Date.now(),
       serverCreatedAt: serverTimestamp(),
     })

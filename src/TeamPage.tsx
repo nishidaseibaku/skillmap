@@ -12,7 +12,6 @@ import {
   skillNameSpans,
   workContentSpans,
   currentAssessment,
-  isStaleCriteria,
   memberCoreRates,
   rowsInTab,
   teamSkillRows,
@@ -113,7 +112,7 @@ export function TeamPage({
   async function toggleCore(skill: Skill, important: boolean) {
     await saveFlag(
       skill,
-      () => setSkillCore(skill, important),
+      () => setSkillCore(skill.id, important),
       important ? `「${skill.name}」をコアスキルにしました` : `「${skill.name}」をコアスキルから外しました`,
       'コアスキル',
     )
@@ -122,7 +121,7 @@ export function TeamPage({
   async function toggleFoodSafety(skill: Skill, foodSafety: boolean) {
     await saveFlag(
       skill,
-      () => setSkillFoodSafety(skill, foodSafety),
+      () => setSkillFoodSafety(skill.id, foodSafety),
       foodSafety ? `「${skill.name}」を CCP/O-PRP に関連する業務にしました` : `「${skill.name}」を CCP/O-PRP から外しました`,
       'CCP/O-PRP',
     )
@@ -132,7 +131,7 @@ export function TeamPage({
     const next = !skill.assistant
     await saveFlag(
       skill,
-      () => setSkillAssistant(skill.id, next).then(() => skill.version),
+      () => setSkillAssistant(skill.id, next),
       next ? `「${skill.name}」をアシスタント対象作業にしました` : `「${skill.name}」をアシスタント対象作業から外しました`,
       'アシスタント対象作業',
     )
@@ -142,14 +141,14 @@ export function TeamPage({
     const frequency = value === '' ? null : (value as Frequency)
     await saveFlag(
       skill,
-      () => setSkillFrequency(skill.id, frequency).then(() => skill.version),
+      () => setSkillFrequency(skill.id, frequency),
       frequency ? `「${skill.name}」の頻度を${frequency}にしました` : `「${skill.name}」の頻度を消しました`,
       '頻度',
     )
   }
 
   /** コア・CCP/O-PRP のチェックを保存する。保存中はそのスキルのチェックを押せなくする */
-  async function saveFlag(skill: Skill, action: () => Promise<number>, message: string, label: string) {
+  async function saveFlag(skill: Skill, action: () => Promise<void>, message: string, label: string) {
     setSavingCore((s) => new Set(s).add(skill.id))
     try {
       await action()
@@ -540,17 +539,16 @@ export function TeamPage({
                         {members.map((m) => {
                           const cur = currentAssessment(data.assessments, m.id, r.skill.id)
                           const below = cur !== undefined && cur.level < r.requirement.masteryLevel
-                          const stale = cur !== undefined && isStaleCriteria(data, cur)
                           const label = cur ? `レベル${cur.level}` : '未評価'
                           return (
                             <td key={m.id} className="cell-td">
                               <button
                                 type="button"
                                 className={`cell ${below || !cur ? 'below' : ''}`}
-                                aria-label={`${m.name}、${r.skill.name}: ${label}${stale ? '、旧基準での評価' : ''}。評価を登録`}
+                                aria-label={`${m.name}、${r.skill.name}: ${label}。評価を登録`}
                                 onClick={() => onEvaluate(m.id, r.skill.id)}
                               >
-                                {cur ? <LevelBadge level={cur.level} compact dashed={stale} /> : <Unrated dash />}
+                                {cur ? <LevelBadge level={cur.level} compact /> : <Unrated dash />}
                               </button>
                             </td>
                           )

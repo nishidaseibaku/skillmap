@@ -46,15 +46,12 @@ export function Dialog({
 export function LevelBadge({
   level,
   compact,
-  dashed,
 }: {
   level: Level
   compact?: boolean
-  /** 破線の外枠。評価時点から基準が変わっている(旧基準)ことを示す */
-  dashed?: boolean
 }) {
   return (
-    <span className={`level level-${level}${compact ? ' compact' : ''}${dashed ? ' dashed' : ''}`}>
+    <span className={`level level-${level}${compact ? ' compact' : ''}`}>
       <b>{level}</b>
       {!compact && <span>{levelShort(level)}</span>}
     </span>

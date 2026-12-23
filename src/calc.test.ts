@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, orderMembers, parseSkillGrid, trimGrid, unifyLevelMarks, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, orderMembers, parseSkillGrid, trimGrid, unifyLevelMarks, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -28,10 +28,9 @@ const base = (): Dataset => ({
     { id: 'g2', personId: 'p2', orgId: 'o1', startDate: '2026-04-01', endDate: null },
     { id: 'g3', personId: 'p3', orgId: 'o1', startDate: '2026-04-01', endDate: null },
   ],
-  skillVersions: [],
   skills: [
-    { id: 's1', name: '重要', criteria: '', important: true, isActive: true, version: 1 },
-    { id: 's2', name: '通常', criteria: '', important: false, isActive: true, version: 1 },
+    { id: 's1', name: '重要', criteria: '', important: true, isActive: true },
+    { id: 's2', name: '通常', criteria: '', important: false, isActive: true },
   ],
   requirements: [
     { id: 'r1', orgId: 'o1', skillId: 's1', requiredCount: 2, masteryLevel: 3, isActive: true },
@@ -112,23 +111,6 @@ describe('異動後の扱い', () => {
   })
 })
 
-describe('スキルの版', () => {
-  it('評価時点から基準が変わっていれば旧基準、名称だけの変更では旧基準にしない', () => {
-    const d = base()
-    d.skillVersions = [
-      { id: 'v1', skillId: 's1', version: 1, name: '重要', criteria: '旧', important: true, createdAt: 1 },
-      { id: 'v2', skillId: 's1', version: 2, name: '重要', criteria: '新', important: true, createdAt: 2 },
-    ]
-    d.skills[0] = { ...d.skills[0], criteria: '新', version: 2 }
-    const old = assess({ personId: 'p1', skillId: 's1', level: 3, skillVersion: 1 })
-    const cur = assess({ personId: 'p2', skillId: 's1', level: 3, skillVersion: 2 })
-    expect(isStaleCriteria(d, old)).toBe(true)
-    expect(isStaleCriteria(d, cur)).toBe(false)
-    // 版の記録が無い評価は判定しない
-    expect(isStaleCriteria(d, assess({ personId: 'p1', skillId: 's2', level: 3 }))).toBe(false)
-  })
-})
-
 describe('スキルの並び順', () => {
   it('order が小さい順に並び、order 未設定は末尾', () => {
     const d = base()
@@ -158,7 +140,7 @@ describe('資格の有効期限', () => {
 describe('チームの集計', () => {
   it('コアスキル充足率は、習得者が適正人数に達したコアスキルの割合', () => {
     const d = base()
-    d.skills.push({ id: 's3', name: 'コア2', criteria: '', important: true, isActive: true, version: 1 })
+    d.skills.push({ id: 's3', name: 'コア2', criteria: '', important: true, isActive: true })
     d.requirements.push({ id: 'r3', orgId: 'o1', skillId: 's3', requiredCount: 1, masteryLevel: 3, isActive: true })
     // s1(コア, 適正2) は1名のみ → 未充足 / s3(コア, 適正1) は1名 → 充足 / s2 は非コア
     d.assessments = [
@@ -351,7 +333,7 @@ describe('orgsByDepartment / orgLabel', () => {
 describe('groupRowsByTab', () => {
   it('タブの並び順にまとめ、未分類(削除済みタブを含む)は最後。空のまとまりは出さない', () => {
     const d = base()
-    d.skills.push({ id: 's3', name: '三', criteria: '', important: false, isActive: true, version: 1 })
+    d.skills.push({ id: 's3', name: '三', criteria: '', important: false, isActive: true })
     d.requirements = [
       { id: 'r1', orgId: 'o1', skillId: 's1', requiredCount: 1, masteryLevel: 3, isActive: true, order: 1, tabId: 't2' },
       { id: 'r2', orgId: 'o1', skillId: 's2', requiredCount: 1, masteryLevel: 3, isActive: true, order: 2, tabId: 'gone' },
@@ -416,7 +398,7 @@ describe('moveSkillRow', () => {
 describe('memberCoreRates', () => {
   it('コアスキルのうち習得レベル以上の評価がある割合。コア以外は数えない', () => {
     const d = base()
-    d.skills.push({ id: 's3', name: '重要2', criteria: '', important: true, isActive: true, version: 1 })
+    d.skills.push({ id: 's3', name: '重要2', criteria: '', important: true, isActive: true })
     d.requirements.push({ id: 'r3', orgId: 'o1', skillId: 's3', requiredCount: 1, masteryLevel: 3, isActive: true })
     const a = (id: string, personId: string, skillId: string, level: 1 | 2 | 3 | 4) =>
       ({ id, personId, skillId, level, assessedOn: '2026-12-01', assessor: 'x', basis: '', createdAt: 1 })
@@ -467,9 +449,9 @@ describe('skillHolders', () => {
   it('全チームの評価がある在籍者を高い順に。同名・同作業内容の別スキルも合わせ、取り消し・退職者は除く', () => {
     const d = base()
     d.skills = [
-      { id: 's1', name: 'PLC', workContent: 'ラダー', criteria: '', important: true, isActive: true, version: 1 },
-      { id: 's9', name: 'PLC ', workContent: 'ラダー', criteria: '', important: false, isActive: true, version: 1 },
-      { id: 's8', name: 'PLC', workContent: '別作業', criteria: '', important: false, isActive: true, version: 1 },
+      { id: 's1', name: 'PLC', workContent: 'ラダー', criteria: '', important: true, isActive: true },
+      { id: 's9', name: 'PLC ', workContent: 'ラダー', criteria: '', important: false, isActive: true },
+      { id: 's8', name: 'PLC', workContent: '別作業', criteria: '', important: false, isActive: true },
     ]
     d.persons.push({ id: 'p4', empNo: '004', name: 'D', employmentType: '正社員', isActive: true })
     d.assignments.push({ id: 'g4', personId: 'p4', orgId: 'o2', startDate: '2026-04-01', endDate: null })
@@ -770,7 +752,7 @@ describe('parseSkillImport', () => {
   })
   it('同じスキルがあれば更新扱いにし、今と同じレベルの評価は追加しない', () => {
     const d = base()
-    d.skills.push({ id: 's9', name: 'クラフトライン', workContent: '保守・機能改善', criteria: '各種マスタ設定\n業者と相談', important: false, isActive: true, version: 1 })
+    d.skills.push({ id: 's9', name: 'クラフトライン', workContent: '保守・機能改善', criteria: '各種マスタ設定\n業者と相談', important: false, isActive: true })
     d.requirements.push({ id: 'r9', orgId: 'o1', skillId: 's9', requiredCount: 1, masteryLevel: 3, isActive: true })
     d.assessments = [assess({ personId: 'p1', skillId: 's9', level: 4 })]
     const plan = parseSkillImport(d, 'o1', excel)

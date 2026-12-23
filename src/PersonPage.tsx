@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import {
   currentAssignment,
   expiryState,
-  isStaleCriteria,
   orgLabel,
   personView,
   trainingStatus,
@@ -298,8 +297,6 @@ export function PersonPage({
                     <td>{h.assessedOn}</td>
                     <td>
                       {skillName(h.skillId)?.name ?? h.skillId}
-                      <span className="tag">v{h.skillVersion ?? 1}</span>
-                      {isStaleCriteria(data, h) && <span className="tag tag-draft">旧基準</span>}
                     </td>
                     <td>
                       {h.level === null ? <span className="tag">取り消し</span> : <LevelBadge level={h.level} />}

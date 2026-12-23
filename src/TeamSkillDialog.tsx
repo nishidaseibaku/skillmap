@@ -34,9 +34,6 @@ export function TeamSkillDialog({
   // 追加したスキルはチームの一覧の末尾に置く
   const nextOrder =
     Math.max(0, ...data.requirements.filter((r) => r.orgId === orgId && r.isActive).map((r) => r.order ?? 0)) + 1
-  const versions = skill
-    ? data.skillVersions.filter((v) => v.skillId === skill.id).sort((a, b) => b.version - a.version)
-    : []
 
   const [name, setName] = useState(skill?.name ?? afterSkill?.name ?? '')
   const [workContent, setWorkContent] = useState(skill?.workContent ?? '')
@@ -75,21 +72,6 @@ export function TeamSkillDialog({
     }
   }
 
-  /** 結果メッセージを保存処理が決める版(通知文に新しい版番号を入れる) */
-  async function runWith(action: () => Promise<string>) {
-    setSaving(true)
-    setError(undefined)
-    try {
-      const message = await action()
-      await touchOrgs([orgId])
-      onSaved(message)
-      onClose()
-    } catch (err) {
-      setError(`保存できませんでした。入力内容はそのまま残っています。もう一度お試しください。(${(err as Error).message})`)
-      setSaving(false)
-    }
-  }
-
   function submit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
@@ -97,16 +79,17 @@ export function TeamSkillDialog({
     const input = { name: name.trim(), workContent: workContent.trim(), criteria: criteria.trim(), important, foodSafety }
     const tab = tabId || null
     if (editing) {
-      return runWith(async () => {
-        const v = await updateSkillAndRequirement({
-          current: skill,
-          skill: input,
-          requirementId: requirement.id,
-          requiredCount: countNum,
-          tabId: tab,
-        })
-        return v ? `スキル「${input.name}」を更新しました（基準の版 v${v}）` : `スキル「${input.name}」を更新しました`
-      })
+      return run(
+        () =>
+          updateSkillAndRequirement({
+            skillId: skill.id,
+            skill: input,
+            requirementId: requirement.id,
+            requiredCount: countNum,
+            tabId: tab,
+          }),
+        `スキル「${input.name}」を更新しました`,
+      )
     }
     return run(
       () =>
@@ -160,28 +143,6 @@ export function TeamSkillDialog({
               <input type="checkbox" checked={foodSafety} onChange={(e) => setFoodSafety(e.target.checked)} />
               CCP/O-PRP に関連する業務
             </label>
-            {editing && versions.length > 0 && (
-              <details className="history">
-                <summary>
-                  版の履歴（現在 v{skill.version}／全{versions.length}版）
-                </summary>
-                <ul>
-                  {versions.map((v) => (
-                    <li key={v.id}>
-                      <span className="tag">v{v.version}</span>{' '}
-                      <span className="muted">{new Date(v.createdAt).toLocaleString('ja-JP')}</span>
-                      <div className="basis">
-                        {v.name}
-                        {v.important ? '（コア）' : ''}
-                        {v.foodSafety ? '（CCP/O-PRP）' : ''}
-                      </div>
-                      {v.workContent && <div className="basis">作業内容: {v.workContent}</div>}
-                      {v.criteria && <div className="basis">基準: {v.criteria}</div>}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
             {editing && skill && <SkillHolders data={data} skill={skill} />}
         </>
 

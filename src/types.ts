@@ -63,26 +63,11 @@ export interface Skill {
   important: boolean
   /** CCP・O-PRP に関連する業務。区分けの表示だけで、集計には使わない。v0.23 より前のスキルには無い */
   foodSafety?: boolean
-  /** アシスタント対象作業。チーム画面の「○」で付け外しする表示用の印(版は増やさない・集計しない) */
+  /** アシスタント対象作業。チーム画面の「○」で付け外しする表示用の印(集計しない) */
   assistant?: boolean
-  /** 作業の頻度(FREQUENCIES のどれか)。チーム画面のプルダウンで選ぶ表示用の項目(版は増やさない・集計しない) */
+  /** 作業の頻度(FREQUENCIES のどれか)。チーム画面のプルダウンで選ぶ表示用の項目(集計しない) */
   frequency?: Frequency | null
   isActive: boolean
-  /** 現在の版番号。内容(名称・作業内容・基準・コア・CCP/O-PRP)を変更するたびに +1 する */
-  version: number
-}
-
-/** スキルの版。内容を変更するたびに追記し、上書きしない(§4) */
-export interface SkillVersion {
-  id: string
-  skillId: string
-  version: number
-  name: string
-  workContent?: string
-  criteria: string
-  important: boolean
-  foodSafety?: boolean
-  createdAt: number
 }
 
 /** チーム要求スキル。適正人数と習得判定レベルはチームごとに持つ */
@@ -110,7 +95,7 @@ export interface SkillTab {
   createdAt: number
 }
 
-/** スキル評価。追記専用(上書きせず履歴として積む) */
+/** スキル評価。追記専用(上書きせず履歴として積む)。レベルが変わったときだけ追記する */
 export interface Assessment {
   id: string
   personId: string
@@ -120,8 +105,6 @@ export interface Assessment {
   assessedOn: string
   assessor: string
   basis: string
-  /** 評価時点のスキルの版。未記録の古いデータは版1とみなす */
-  skillVersion?: number
   createdAt: number
 }
 
