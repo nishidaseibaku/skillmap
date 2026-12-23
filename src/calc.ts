@@ -471,6 +471,19 @@ export function rowsInTab(rows: TeamSkillRow[], tabKey: string): TeamSkillRow[] 
   return tabKey === ALL_TAB ? rows : rows.filter((r) => r.requirement.tabId === tabKey)
 }
 
+/** チーム画面の表の切り替え */
+export type StaffKind = '社員' | 'パート'
+
+/** 「社員」「パート」のどちらに出す人か。雇用区分がパートの人だけがパートで、それ以外(派遣・未入力を含む)は社員 */
+export function staffKindOf(person: Pick<Person, 'employmentType'>): StaffKind {
+  return person.employmentType.trim() === 'パート' ? 'パート' : '社員'
+}
+
+/** 切り替えに合わせて出すスキル。社員は全部、パートはアシスタント対象(○)だけ */
+export function rowsForStaff(rows: TeamSkillRow[], kind: StaffKind): TeamSkillRow[] {
+  return kind === 'パート' ? rows.filter((r) => r.skill.assistant) : rows
+}
+
 /**
  * スキル名の列をまとめて表示するための行数。連続する行のスキル名が同じなら1つのセルにまとめる。
  * 戻り値は各行のセルの rowSpan。まとめられて描かない行は 0

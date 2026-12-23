@@ -13,19 +13,19 @@ import {
   workContentSpans,
   currentAssessment,
   memberCoreRates,
+  rowsForStaff,
   rowsInTab,
+  staffKindOf,
   teamSkillRows,
   teamStats,
   teamTabs,
   type Dataset,
+  type StaffKind,
 } from './calc'
 import { reorderRequirements, setSkillAssistant, setSkillCore, setSkillFoodSafety, setSkillFrequency, touchOrgs } from './data'
 import { personHref } from './router'
 import { FREQUENCIES, type Frequency, type Skill } from './types'
 import { LevelBadge, StatCards, Unrated } from './ui'
-
-/** 雇用区分の切り替え。現時点ではどちらを選んでも同じ表示(区分ごとの表示は今後の対応) */
-type StaffKind = '社員' | 'パート'
 
 export function TeamPage({
   data,
@@ -69,13 +69,16 @@ export function TeamPage({
   const selectTab = (key: string) => setTabByOrg((m) => ({ ...m, [orgId]: key }))
 
   const members = orderMembers(activeMembers(data.persons, data.assignments, orgId), org?.memberOrder)
+  // 表の列に出す人。パートの人は「パート」にだけ、それ以外の人は「社員」にだけ出す
+  const shownMembers = members.filter((m) => staffKindOf(m) === staffKind)
   // 同じスキル名(作業内容ごとに分けたスキル)は離れていても1か所にまとめて表示する
   const allRows = clusterByName(teamSkillRows(data, orgId))
   const nameById = new Map(allRows.map((r) => [r.requirement.id, r.skill.name]))
   const nameOf = (id: string) => nameById.get(id) ?? ''
   // all ではタブの並び順にまとめ、まとまりごとにタブ名の見出し行を出す(タブが無いチームは見出しなし)
   const showGroupHeads = tabKey === ALL_TAB && tabs.length > 0
-  const groups = showGroupHeads ? groupRowsByTab(allRows, tabs) : [{ tab: undefined, rows: rowsInTab(allRows, tabKey) }]
+  const staffRows = rowsForStaff(allRows, staffKind)
+  const groups = showGroupHeads ? groupRowsByTab(staffRows, tabs) : [{ tab: undefined, rows: rowsInTab(staffRows, tabKey) }]
   const rows = groups.flatMap((g) => g.rows)
   const allIds = allRows.map((r) => r.requirement.id)
   const ids = rows.map((r) => r.requirement.id)
@@ -97,7 +100,7 @@ export function TeamPage({
     const block = workIdsOf(id)
     onAddSkill(tabKey === ALL_TAB ? null : tabKey, { afterId: block[block.length - 1], orderedIds: allIds })
   }
-  const columnCount = 10 + members.length
+  const columnCount = 10 + shownMembers.length
 
   // 並び順はチーム全体で1つ。タブで絞り込んでいても、全体の並びの中で動かして保存する
   function persist(next: string[]) {
@@ -298,14 +301,24 @@ export function TeamPage({
                 checked={staffKind === k}
                 onChange={() => setStaffKind(k)}
               />
-              {k}
+              {k}（{members.filter((m) => staffKindOf(m) === k).length}名）
             </label>
           ))}
         </fieldset>
+        {staffKind === 'パート' && allRows.length > 0 && (
+          <p className="hint">
+            アシスタント対象に ○ が付いたスキルと、雇用区分が「パート」の人を表示しています。適正人数・習得人数はチーム全体（社員とパートの合計）です。
+            {shownMembers.length === 0 && ' このチームには、雇用区分が「パート」の人がいません。雇用区分は、氏名を押した画面の「氏名を編集・削除」で変えられます。'}
+          </p>
+        )}
 
         {allRows.length === 0 ? (
           <p className="empty">
             このチームにはまだスキルが登録されていません（メンバー {members.length}人）。「スキルを追加」から登録してください。
+          </p>
+        ) : rows.length === 0 && staffKind === 'パート' ? (
+          <p className="empty">
+            {tabKey === ALL_TAB ? 'このチーム' : 'このタブ'}には、アシスタント対象のスキルがまだありません。「社員」の表の「アシスタント対象」の列で ○ を付けると、ここに出ます。
           </p>
         ) : rows.length === 0 ? (
           <p className="empty">
@@ -342,12 +355,12 @@ export function TeamPage({
                     <th scope="col" className="num-col" title="評価3以上の人数">
                       習得人数
                     </th>
-                    <th scope="col" className="as-col" title="アシスタント対象作業に ○ を付けます（押すたびに付け外し）">
+                    <th scope="col" className="as-col" title="アシスタント対象作業に ○ を付けます（押すたびに付け外し）。○ のスキルは「パート」の表にも出ます">
                       アシスタ
                       <br />
                       ント対象
                     </th>
-                    {members.map((m) => (
+                    {shownMembers.map((m) => (
                       <th key={m.id} scope="col" className="member-col">
                         <a href={personHref(m.id)}>{m.name}</a>
                       </th>
@@ -536,7 +549,7 @@ export function TeamPage({
                             {r.skill.assistant ? '○' : ''}
                           </button>
                         </td>
-                        {members.map((m) => {
+                        {shownMembers.map((m) => {
                           const cur = currentAssessment(data.assessments, m.id, r.skill.id)
                           const below = cur !== undefined && cur.level < r.requirement.masteryLevel
                           const label = cur ? `レベル${cur.level}` : '未評価'

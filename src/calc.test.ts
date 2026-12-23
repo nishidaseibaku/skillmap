@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, currentOrgs, orderMembers, parseSkillGrid, trimGrid, unifyLevelMarks, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, rowsForStaff, staffKindOf, currentOrgs, orderMembers, parseSkillGrid, trimGrid, unifyLevelMarks, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -778,6 +778,19 @@ describe('兼務(2つ以上のチームに所属)', () => {
     expect(a.people.map((p) => [p.person?.id, p.status])).toEqual([['p1', 'other']])
     const b = parseSkillGrid(base(), 'o2', table, { A: 'new' })
     expect(b.people.map((p) => [p.person?.id, p.status, p.candidates.length])).toEqual([[undefined, 'other', 1]])
+  })
+})
+
+describe('社員・パートの切り替え', () => {
+  it('雇用区分がパートの人だけをパートに、派遣や未入力の人は社員に出す', () => {
+    expect(['正社員', 'パート', '派遣', ''].map((employmentType) => staffKindOf({ employmentType }))).toEqual(['社員', 'パート', '社員', '社員'])
+  })
+  it('アシスタント対象のスキルはパートにも出し、社員には全部出す', () => {
+    const d = base()
+    d.skills[1].assistant = true
+    const rows = teamSkillRows(d, 'o1')
+    expect(rowsForStaff(rows, 'パート').map((r) => r.skill.id)).toEqual(['s2'])
+    expect(rowsForStaff(rows, '社員')).toHaveLength(2)
   })
 })
 

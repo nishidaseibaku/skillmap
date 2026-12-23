@@ -63,7 +63,7 @@ export interface Skill {
   important: boolean
   /** CCP・O-PRP に関連する業務。区分けの表示だけで、集計には使わない。v0.23 より前のスキルには無い */
   foodSafety?: boolean
-  /** アシスタント対象作業。チーム画面の「○」で付け外しする表示用の印(集計しない) */
+  /** アシスタント対象作業。チーム画面の「○」で付け外しする。○ のスキルは「パート」の表にも出す(集計には使わない) */
   assistant?: boolean
   /** 作業の頻度(FREQUENCIES のどれか)。チーム画面のプルダウンで選ぶ表示用の項目(集計しない) */
   frequency?: Frequency | null
