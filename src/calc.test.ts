@@ -803,6 +803,11 @@ describe('parseSkillImport', () => {
     expect([...plan.rows[0].warnCols]).toEqual([10])
     expect(plan.warnings.some((w) => w.startsWith('3行目: 氏名の無い列'))).toBe(true)
   })
+  it('頻度の隔週・年次を読む', () => {
+    const plan = parseSkillImport(base(), 'o1', excel.replace('履修している\t随時', '履修している\t隔週').replace('週次', '年次'))
+    expect([plan.rows[0].frequency, plan.rows[3].frequency]).toEqual(['隔週', '年次'])
+    expect(plan.warnings).toEqual([])
+  })
   it('エラーは行に付け、読めなかったマスと場所(何行目・作業工程・基準)が分かるようにする', () => {
     const d = base()
     const plan = parseSkillImport(d, 'o1', excel.replace('2\t4\t－', '○\t4\t－'))

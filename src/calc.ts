@@ -1438,7 +1438,7 @@ export function parseSkillGrid(data: Dataset, orgId: string, table: string[][]):
     const freqRaw = squash(cell(cFreq))
     const frequency = (FREQUENCIES as readonly string[]).includes(freqRaw) ? (freqRaw as Frequency) : null
     if (freqRaw && !frequency) warnCols.add(cFreq)
-    if (freqRaw && !frequency) warnings.push(`${line}行目: 頻度「${freqRaw}」は日次・週次・月次・随時ではないので空欄にします`)
+    if (freqRaw && !frequency) warnings.push(`${line}行目: 頻度「${freqRaw}」は${FREQUENCIES.join('・')}ではないので空欄にします`)
     const countRaw = squash(cell(cCount)).replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
     let requiredCount = 0
     if (countRaw) {
