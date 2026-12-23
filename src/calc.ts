@@ -193,6 +193,8 @@ export interface PersonView {
   currentOrgs: Org[]
   /** 現所属チーム(兼務先を含む)の要求スキル */
   required: PersonSkillRow[]
+  /** 要求スキルを現所属のチームごとに分けたもの。並びはチーム画面(all)と同じ。両方のチームで使うスキルは両方に出す */
+  requiredByOrg: { org: Org; rows: PersonSkillRow[] }[]
   /** 現所属の要求にはないが、評価を持つスキル(過去所属・他チームで取得した能力) */
   retained: PersonSkillRow[]
   /** 現所属の要求スキルのうち基準を満たす割合(0〜1)。要求が無ければ undefined */
@@ -253,8 +255,7 @@ export function personView(data: Dataset, personId: string): PersonView {
   const orgIds = new Set(orgs.map((o) => o.id))
   const reqs = data.requirements.filter((r) => orgIds.has(r.orgId) && r.isActive)
   const reqBySkill = new Map(reqs.map((r) => [r.skillId, r]))
-  const mk = (skill: Skill): PersonSkillRow => {
-    const requirement = reqBySkill.get(skill.id)
+  const mk = (skill: Skill, requirement = reqBySkill.get(skill.id)): PersonSkillRow => {
     const level = currentAssessment(data.assessments, personId, skill.id)?.level
     return {
       skill,
@@ -272,16 +273,24 @@ export function personView(data: Dataset, personId: string): PersonView {
     (a.skill.workContent ?? '').localeCompare(b.skill.workContent ?? '', 'ja')
 
   const activeSkills = data.skills.filter((s) => s.isActive)
-  const required = activeSkills.filter((s) => reqBySkill.has(s.id)).map(mk).sort(byName)
+  const required = activeSkills.filter((s) => reqBySkill.has(s.id)).map((s) => mk(s)).sort(byName)
   const retained = activeSkills
     .filter((s) => !reqBySkill.has(s.id))
-    .map(mk)
+    .map((s) => mk(s))
     .filter((r) => r.level !== undefined)
     .sort(byName)
   const achievementRate = required.length
     ? required.filter((r) => r.achieved).length / required.length
     : undefined
-  return { currentOrg: orgs[0], currentOrgs: orgs, required, retained, achievementRate }
+  const requiredByOrg = orgs
+    .map((org) => ({
+      org,
+      rows: groupRowsByTab(clusterByName(teamSkillRows(data, org.id)), teamTabs(data, org.id)).flatMap((g) =>
+        g.rows.map((r) => mk(r.skill, r.requirement)),
+      ),
+    }))
+    .filter((g) => g.rows.length > 0)
+  return { currentOrg: orgs[0], currentOrgs: orgs, required, requiredByOrg, retained, achievementRate }
 }
 
 export function summarize(rows: TeamSkillRow[]) {

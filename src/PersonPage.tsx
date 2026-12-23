@@ -9,7 +9,7 @@ import {
 } from './calc'
 import { cancelRecord, openCertificate } from './data'
 import { goBack, teamHref } from './router'
-import type { Certificate } from './types'
+import type { Certificate, Org } from './types'
 import { ExpiryTag, LevelBadge, Unrated, today } from './ui'
 import { TrainingStatusMark } from './TrainingStatusMark'
 
@@ -124,7 +124,14 @@ export function PersonPage({
         {view.required.length === 0 ? (
           <p className="empty">現所属に要求スキルが登録されていません。</p>
         ) : (
-          <SkillTable data={data} rows={view.required} personId={personId} onEvaluate={onEvaluate} showRequirement showTeams={view.currentOrgs.length > 1} />
+          <SkillTable
+            data={data}
+            groups={view.requiredByOrg}
+            showGroupHeads={view.currentOrgs.length > 1}
+            personId={personId}
+            onEvaluate={onEvaluate}
+            showRequirement
+          />
         )}
       </Fold>
 
@@ -132,7 +139,7 @@ export function PersonPage({
         {view.retained.length === 0 ? (
           <p className="empty">該当するスキルはありません。</p>
         ) : (
-          <SkillTable data={data} rows={view.retained} personId={personId} onEvaluate={onEvaluate} showTeams />
+          <SkillTable data={data} groups={[{ rows: view.retained }]} personId={personId} onEvaluate={onEvaluate} showTeams />
         )}
         {otherSkills.length > 0 && (
           <div className="add-skill">
@@ -468,18 +475,21 @@ function FoldBar() {
 
 function SkillTable({
   data,
-  rows,
+  groups,
+  showGroupHeads,
   personId,
   onEvaluate,
   showRequirement,
   showTeams,
 }: {
   data: Dataset
-  rows: PersonSkillRow[]
+  groups: { org?: Org; rows: PersonSkillRow[] }[]
+  /** チームごとの見出しを出す(兼務の人の要求スキル) */
+  showGroupHeads?: boolean
   personId: string
   onEvaluate: (personId: string, skillId: string) => void
   showRequirement?: boolean
-  /** どこのチームのスキルかを出す(現所属外のスキルと、兼務の人の要求スキル) */
+  /** どこのチームのスキルかを出す(現所属外のスキル) */
   showTeams?: boolean
 }) {
   return (
@@ -499,50 +509,61 @@ function SkillTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.skill.id}>
-              {showTeams && (
-                <td className="team-cell">
-                  {r.teams.length === 0 ? (
-                    <span className="muted">どのチームにもない</span>
-                  ) : (
-                    r.teams.map((o) => (
-                      <a key={o.id} href={teamHref(o.id)} className="team-link">
-                        {orgLabel(data, o)}
-                      </a>
-                    ))
-                  )}
-                </td>
+          {groups.map((g) => (
+            <Fragment key={g.org?.id ?? 'all'}>
+              {showGroupHeads && g.org && (
+                <tr className="group-head">
+                  <th scope="colgroup" colSpan={6}>
+                    <a href={teamHref(g.org.id)}>{orgLabel(data, g.org)}</a>　<small>{g.rows.length}件</small>
+                  </th>
+                </tr>
               )}
-              <td>
-                {r.skill.name}
-                {r.skill.important && <span className="tag tag-important">コア</span>}
-                {r.skill.foodSafety && <span className="tag tag-fs">CCP/O-PRP</span>}
-              </td>
-              <td className="criteria-cell">{r.skill.workContent}</td>
-              <td className="criteria-cell">{r.skill.criteria}</td>
-              <td>
-                {r.level ? <LevelBadge level={r.level} /> : <Unrated />}
-              </td>
-              {showRequirement && (
-                <td>
-                  {r.achieved ? (
-                    <span className="status status-ok">
-                      <span aria-hidden="true">✓</span> 達成
-                    </span>
-                  ) : (
-                    <span className="status status-short">
-                      <span aria-hidden="true">▲</span> 未達
-                    </span>
+              {g.rows.map((r) => (
+                <tr key={r.skill.id}>
+                  {showTeams && (
+                    <td className="team-cell">
+                      {r.teams.length === 0 ? (
+                        <span className="muted">どのチームにもない</span>
+                      ) : (
+                        r.teams.map((o) => (
+                          <a key={o.id} href={teamHref(o.id)} className="team-link">
+                            {orgLabel(data, o)}
+                          </a>
+                        ))
+                      )}
+                    </td>
                   )}
-                </td>
-              )}
-              <td className="actions">
-                <button type="button" className="btn small" onClick={() => onEvaluate(personId, r.skill.id)}>
-                  評価する
-                </button>
-              </td>
-            </tr>
+                  <td>
+                    {r.skill.name}
+                    {r.skill.important && <span className="tag tag-important">コア</span>}
+                    {r.skill.foodSafety && <span className="tag tag-fs">CCP/O-PRP</span>}
+                  </td>
+                  <td className="criteria-cell">{r.skill.workContent}</td>
+                  <td className="criteria-cell">{r.skill.criteria}</td>
+                  <td>
+                    {r.level ? <LevelBadge level={r.level} /> : <Unrated />}
+                  </td>
+                  {showRequirement && (
+                    <td>
+                      {r.achieved ? (
+                        <span className="status status-ok">
+                          <span aria-hidden="true">✓</span> 達成
+                        </span>
+                      ) : (
+                        <span className="status status-short">
+                          <span aria-hidden="true">▲</span> 未達
+                        </span>
+                      )}
+                    </td>
+                  )}
+                  <td className="actions">
+                    <button type="button" className="btn small" onClick={() => onEvaluate(personId, r.skill.id)}>
+                      評価する
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </Fragment>
           ))}
         </tbody>
       </table>

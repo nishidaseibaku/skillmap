@@ -518,6 +518,7 @@ a.dash-rate { margin: -4px -6px; padding: 4px 6px; }
 .license-table td { padding: 6px 10px; }
 .lic-sub { display: block; font-size: 11px; }
 .license-table .group-gap td { height: 18px; background: var(--bg); padding: 0; }
+.list .group-head th { background: var(--accent-soft); color: var(--text); font-size: 13px; text-align: left; padding: 6px 10px; font-weight: 700; }
 .license-table .group-head th { background: var(--accent-soft); text-align: left; padding: 6px 10px; font-weight: 700; }
 .license-table tbody tr:not(.group-head):not(.group-gap):hover > * { background: var(--accent-soft); }
 

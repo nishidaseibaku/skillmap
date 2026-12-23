@@ -741,6 +741,17 @@ describe('兼務(2つ以上のチームに所属)', () => {
       ['s3', ['o2']],
     ])
   })
+  it('要求スキルをチームごとに、チーム画面の並び順で分ける。両方で使うスキルは両方に出し、判定はチームごと', () => {
+    const d = dual()
+    d.requirements[0].order = 2
+    d.requirements[1].order = 1
+    d.requirements.push({ id: 'r3', orgId: 'o2', skillId: 's1', requiredCount: 1, masteryLevel: 2, isActive: true })
+    d.assessments = [assess({ personId: 'p1', skillId: 's1', level: 2, assessedOn: '2026-12-01' })]
+    expect(personView(d, 'p1').requiredByOrg.map((g) => [g.org.id, g.rows.map((r) => [r.skill.id, r.achieved])])).toEqual([
+      ['o1', [['s2', false], ['s1', false]]],
+      ['o2', [['s1', true]]],
+    ])
+  })
   it('研修の一覧は、全体では1回だけ、チームで絞ればそのチームに出す', () => {
     const d = dual()
     const ids = (f: string) => trainingMatrix(d, f).groups.flatMap((g) => g.rows.map((r) => [g.org?.id, r.person.id]))
