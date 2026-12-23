@@ -58,8 +58,34 @@ export function currentAssessment(
   return best && best.level !== null ? (best as RatedAssessment) : undefined
 }
 
+/** 現在の所属(兼務していれば複数)。所属した日の早い順で、先頭を主な所属として扱う */
+export function currentAssignments(assignments: Assignment[], personId: string): Assignment[] {
+  return assignments
+    .filter((a) => a.personId === personId && a.endDate === null)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.id.localeCompare(b.id))
+}
+
+/** 主な所属 */
 export function currentAssignment(assignments: Assignment[], personId: string): Assignment | undefined {
-  return assignments.find((a) => a.personId === personId && a.endDate === null)
+  return currentAssignments(assignments, personId)[0]
+}
+
+/** 現在所属しているチーム(兼務していれば複数)。先頭が主な所属 */
+export function currentOrgs(data: Pick<Dataset, 'assignments' | 'orgs'>, personId: string): Org[] {
+  return currentAssignments(data.assignments, personId)
+    .map((a) => data.orgs.find((o) => o.id === a.orgId))
+    .filter((o): o is Org => !!o)
+}
+
+/** 所属の表示。兼務は「・」でつなぐ */
+export function orgLabels(data: Dataset, orgs: Org[]): string {
+  return orgs.length ? orgs.map((o) => orgLabel(data, o)).join('・') : orgLabel(data, undefined)
+}
+
+/** 氏名が同じ在籍者(空白の有無は無視する) */
+export function sameNamePersons(data: Dataset, name: string): Person[] {
+  const n = squash(name)
+  return n ? data.persons.filter((p) => p.isActive && squash(p.name) === n) : []
 }
 
 /** 現在そのチームに所属している在籍者(所属履歴が開いているもの) */
@@ -139,7 +165,7 @@ export interface PersonSkillRow {
   requirement?: Requirement
   level?: Level
   achieved: boolean
-  /** このスキルを使っているチーム(現所属外のスキルの「どこのチームのスキルか」の表示用) */
+  /** このスキルを使っているチーム(「どこのチームのスキルか」の表示用)。現所属の要求スキルなら、そのうち現所属のチームだけ */
   teams: Org[]
 }
 
@@ -163,7 +189,9 @@ export function skillTeams(data: Dataset, skillId: string): Org[] {
 
 export interface PersonView {
   currentOrg?: Org
-  /** 現所属チームの要求スキル */
+  /** 現所属のチーム(兼務していれば複数)。先頭が currentOrg */
+  currentOrgs: Org[]
+  /** 現所属チーム(兼務先を含む)の要求スキル */
   required: PersonSkillRow[]
   /** 現所属の要求にはないが、評価を持つスキル(過去所属・他チームで取得した能力) */
   retained: PersonSkillRow[]
@@ -175,15 +203,18 @@ export interface PersonView {
 export const ASSESSOR_LEVEL = 4
 
 /**
- * そのスキルを評価できる人: 評価される人と同じチーム(現所属)の在籍者で、
+ * そのスキルを評価できる人: 評価される人と同じチーム(現所属。兼務先を含む)の在籍者で、
  * そのスキルの現在の評価がレベル4(指導可)の人。本人は除く。氏名順。
  * 評価される人に現所属が無いときは空(自由記入にする)
  */
 export function skillAssessors(data: Dataset, skillId: string, personId: string): Person[] {
-  const orgId = currentAssignment(data.assignments, personId)?.orgId
-  if (!orgId) return []
-  return activeMembers(data.persons, data.assignments, orgId)
-    .filter((p) => p.id !== personId)
+  const mates = new Set(
+    currentAssignments(data.assignments, personId).flatMap((a) =>
+      activeMembers(data.persons, data.assignments, a.orgId).map((p) => p.id),
+    ),
+  )
+  return data.persons
+    .filter((p) => mates.has(p.id) && p.id !== personId)
     .filter((p) => (currentAssessment(data.assessments, p.id, skillId)?.level ?? 0) >= ASSESSOR_LEVEL)
     .sort((a, b) => a.name.localeCompare(b.name, 'ja'))
 }
@@ -191,8 +222,8 @@ export function skillAssessors(data: Dataset, skillId: string, personId: string)
 export interface SkillHolder {
   person: Person
   level: Level
-  /** 現所属(無ければ undefined) */
-  org?: Org
+  /** 現所属(兼務していれば複数。無ければ空) */
+  orgs: Org[]
 }
 
 /**
@@ -212,18 +243,16 @@ export function skillHolders(data: Dataset, skill: Skill): SkillHolder[] {
       if (l !== undefined && (level === undefined || l > level)) level = l
     }
     if (level === undefined) continue
-    const orgId = currentAssignment(data.assignments, person.id)?.orgId
-    out.push({ person, level, org: data.orgs.find((o) => o.id === orgId) })
+    out.push({ person, level, orgs: currentOrgs(data, person.id) })
   }
   return out.sort((a, b) => b.level - a.level || a.person.name.localeCompare(b.person.name, 'ja'))
 }
 
 export function personView(data: Dataset, personId: string): PersonView {
-  const cur = currentAssignment(data.assignments, personId)
-  const currentOrg = cur ? data.orgs.find((o) => o.id === cur.orgId) : undefined
-  const reqBySkill = new Map(
-    data.requirements.filter((r) => cur && r.orgId === cur.orgId && r.isActive).map((r) => [r.skillId, r]),
-  )
+  const orgs = currentOrgs(data, personId)
+  const orgIds = new Set(orgs.map((o) => o.id))
+  const reqs = data.requirements.filter((r) => orgIds.has(r.orgId) && r.isActive)
+  const reqBySkill = new Map(reqs.map((r) => [r.skillId, r]))
   const mk = (skill: Skill): PersonSkillRow => {
     const requirement = reqBySkill.get(skill.id)
     const level = currentAssessment(data.assessments, personId, skill.id)?.level
@@ -232,7 +261,9 @@ export function personView(data: Dataset, personId: string): PersonView {
       requirement,
       level,
       achieved: requirement !== undefined && level !== undefined && level >= requirement.masteryLevel,
-      teams: requirement ? [] : skillTeams(data, skill.id),
+      teams: requirement
+        ? orgs.filter((o) => reqs.some((r) => r.skillId === skill.id && r.orgId === o.id))
+        : skillTeams(data, skill.id),
     }
   }
   // 同じスキル名(作業内容ごとに分けたスキル)は作業内容の順に並べる
@@ -250,7 +281,7 @@ export function personView(data: Dataset, personId: string): PersonView {
   const achievementRate = required.length
     ? required.filter((r) => r.achieved).length / required.length
     : undefined
-  return { currentOrg, required, retained, achievementRate }
+  return { currentOrg: orgs[0], currentOrgs: orgs, required, retained, achievementRate }
 }
 
 export function summarize(rows: TeamSkillRow[]) {
@@ -482,6 +513,17 @@ export interface RecordRow<T> {
   org?: Org
 }
 
+/**
+ * 一覧でその人を出す所属。絞り込みに合わなければ null、未所属は undefined。
+ * 兼務の人は、チームで絞り込めばそのチームに、全体では主な所属に1回だけ出す(二重に数えない)
+ */
+function listedOrgId(data: Dataset, personId: string, filter: OrgFilter): string | undefined | null {
+  const ids = currentAssignments(data.assignments, personId).map((a) => a.orgId)
+  if (filter === 'all') return ids[0]
+  if (filter === 'none') return ids.length ? null : undefined
+  return ids.includes(filter) ? filter : null
+}
+
 /** 在籍者の有効な記録に、本人と現所属を付けて絞り込む */
 function recordRows<T extends { personId: string; isActive: boolean }>(
   data: Dataset,
@@ -495,8 +537,8 @@ function recordRows<T extends { personId: string; isActive: boolean }>(
     if (!record.isActive) continue
     const person = personById.get(record.personId)
     if (!person) continue
-    const orgId = currentAssignment(data.assignments, person.id)?.orgId
-    if (filter === 'none' ? orgId !== undefined : filter !== 'all' && orgId !== filter) continue
+    const orgId = listedOrgId(data, person.id, filter)
+    if (orgId === null) continue
     rows.push({ record, person, org: orgId ? orgById.get(orgId) : undefined })
   }
   return rows
@@ -867,8 +909,8 @@ function personGroups(data: Dataset, filter: OrgFilter): { org?: Org; persons: P
   const byOrg = new Map<string | undefined, Person[]>()
   for (const person of data.persons) {
     if (!person.isActive) continue
-    const orgId = currentAssignment(data.assignments, person.id)?.orgId
-    if (filter === 'none' ? orgId !== undefined : filter !== 'all' && orgId !== filter) continue
+    const orgId = listedOrgId(data, person.id, filter)
+    if (orgId === null) continue
     const list = byOrg.get(orgId) ?? []
     list.push(person)
     byOrg.set(orgId, list)
@@ -909,33 +951,44 @@ export interface TeamDashboardRow {
   trainings: { name: string; ratio: Ratio }[]
 }
 
+const ichininmaeRatio = (persons: Person[]) =>
+  ratio(persons.filter((p) => p.partnerRank === '一人前パートナー').length, persons.length)
+
+/** 推奨研修ごとの受講率。matrix のうち include の人だけを数える */
+function trainingRatios(
+  matrix: ReturnType<typeof trainingMatrix>,
+  include: (personId: string) => boolean,
+  todayIso: string,
+): { name: string; ratio: Ratio }[] {
+  const people = matrix.groups.flatMap((g) => g.rows).filter((r) => include(r.person.id))
+  return matrix.columns
+    .filter((c) => c.course && (c.course.recommendedFrom != null || c.course.recommendedTo != null))
+    .map((c) => {
+      const targets = people.filter((r) => {
+        const phase = recommendationPhase(c.course, r.person.yearsOfService)
+        return phase === 'in' || phase === 'past'
+      })
+      const done = targets.filter((r) => {
+        const t = r.cells.get(c.name)
+        return t !== undefined && trainingStatus(t, todayIso) === '修了'
+      }).length
+      return { name: c.name, ratio: ratio(done, targets.length) }
+    })
+}
+
 /** チーム1つ分のダッシュボードの数字 */
 export function teamDashboardRow(data: Dataset, org: Org, todayIso: string): TeamDashboardRow {
   const members = activeMembers(data.persons, data.assignments, org.id)
   const rows = teamSkillRows(data, org.id)
   const core = rows.filter((r) => r.skill.important)
   const fulfilled = (r: TeamSkillRow) => r.masteredCount >= r.requirement.requiredCount
-  const matrix = trainingMatrix(data, org.id)
-  const people = matrix.groups.flatMap((g) => g.rows)
   return {
     org,
     members: members.length,
-    ichininmae: ratio(members.filter((p) => p.partnerRank === '一人前パートナー').length, members.length),
+    ichininmae: ichininmaeRatio(members),
     core: ratio(core.filter(fulfilled).length, core.length),
     items: ratio(rows.filter(fulfilled).length, rows.length),
-    trainings: matrix.columns
-      .filter((c) => c.course && (c.course.recommendedFrom != null || c.course.recommendedTo != null))
-      .map((c) => {
-        const targets = people.filter((r) => {
-          const phase = recommendationPhase(c.course, r.person.yearsOfService)
-          return phase === 'in' || phase === 'past'
-        })
-        const done = targets.filter((r) => {
-          const t = r.cells.get(c.name)
-          return t !== undefined && trainingStatus(t, todayIso) === '修了'
-        }).length
-        return { name: c.name, ratio: ratio(done, targets.length) }
-      }),
+    trainings: trainingRatios(trainingMatrix(data, org.id), () => true, todayIso),
   }
 }
 
@@ -943,7 +996,7 @@ export interface Dashboard {
   /** 推奨研修の名前(列の順) */
   trainingNames: string[]
   groups: { department?: Department; rows: TeamDashboardRow[] }[]
-  /** 全チームの合計 */
+  /** 全チームの合計。人数・一人前比率・研修は、兼務の人を1人として数える */
   total: Omit<TeamDashboardRow, 'org'>
 }
 
@@ -962,17 +1015,20 @@ export function dashboard(data: Dataset, todayIso: string): Dashboard {
       rows.reduce((n, r) => n + f(r).den, 0),
     )
   const zero = ratio(0, 0)
+  const memberIds = new Set(rows.flatMap((r) => activeMembers(data.persons, data.assignments, r.org.id).map((p) => p.id)))
+  const members = data.persons.filter((p) => memberIds.has(p.id))
+  const trainings = trainingRatios(trainingMatrix(data, 'all'), (id) => memberIds.has(id), todayIso)
   return {
     trainingNames,
     groups,
     total: {
-      members: rows.reduce((n, r) => n + r.members, 0),
-      ichininmae: sum((r) => r.ichininmae),
+      members: members.length,
+      ichininmae: ichininmaeRatio(members),
       core: sum((r) => r.core),
       items: sum((r) => r.items),
       trainings: trainingNames.map((name) => ({
         name,
-        ratio: sum((r) => r.trainings.find((t) => t.name === name)?.ratio ?? zero),
+        ratio: trainings.find((t) => t.name === name)?.ratio ?? zero,
       })),
     },
   }
@@ -1050,11 +1106,16 @@ export interface RosterEntry {
   empNo: string
   /** 同じ人として扱う在籍者。いなければ新しく登録する */
   person?: Person
-  /** new: 新しく登録 / move: 今のチームから移す / same: すでにそのチームにいる(何もしない) */
-  action: 'new' | 'move' | 'same'
-  /** move のときの今のチーム */
-  fromOrg?: Org
+  /** 同じ人かどうかのキー(社員番号、無ければ氏名)。名簿の中で2チームに書いた人は同じキーになる */
+  key: string
+  /** new: 新しく登録 / move: 今のチームから移す / add: 兼務として加える / same: すでにそのチームにいる(何もしない) */
+  action: 'new' | 'move' | 'add' | 'same'
+  /** move のとき、所属を終える今のチーム */
+  fromOrgs: Org[]
 }
+
+/** すでに別のチームにいる人の扱い。move: 書いたチームへ移す / add: 今のチームも残して兼務にする */
+export type RosterMode = 'move' | 'add'
 
 export interface RosterPlan {
   entries: RosterEntry[]
@@ -1085,15 +1146,15 @@ function findTeam(data: Dataset, raw: string): { org?: Org; error?: string } {
 /**
  * 名簿の入力を読む。1行に「チーム名」「氏名」(と任意で「社員番号」)をタブかカンマで区切って書く(Excel から貼り付けるとタブ区切りになる)。
  * 区切りのない書き方もでき、字下げなしの行がチーム名、字下げした行がそのチームの氏名。
- * 同じ人(社員番号、無ければ氏名が同じ在籍者)がいれば新しく作らず、そのチームへ移す。
+ * 同じ人(社員番号、無ければ氏名が同じ在籍者)がいれば新しく作らず、mode に合わせてそのチームへ移すか兼務にする。
+ * 同じ人を2つ以上のチームに書くと、そのすべてに所属する(兼務)。
  */
-export function parseRoster(data: Dataset, text: string): RosterPlan {
+export function parseRoster(data: Dataset, text: string, mode: RosterMode = 'move'): RosterPlan {
   const entries: RosterEntry[] = []
   const errors: string[] = []
   let currentTeam: { raw: string; org?: Org } | undefined
   const seen = new Map<string, number>()
   const active = data.persons.filter((p) => p.isActive)
-  const orgById = new Map(data.orgs.map((o) => [o.id, o]))
 
   text.split(/\r?\n/).forEach((rawLine, i) => {
     const lineNo = i + 1
@@ -1132,28 +1193,34 @@ export function parseRoster(data: Dataset, text: string): RosterPlan {
       return
     }
     if (!found.org) return // チーム行のエラーはすでに出している
-    const key = empNo ? `no:${empNo.replace(/^0+(?=\d)/, '')}` : `name:${name}`
-    const dup = seen.get(key)
+    const person = empNo
+      ? active.find((p) => sameEmpNo(p.empNo, empNo))
+      : active.find((p) => normName(p.name) === name)
+    const key = person?.id ?? (empNo ? `no:${empNo.replace(/^0+(?=\d)/, '')}` : `name:${name}`)
+    const seenKey = `${found.org.id}|${key}`
+    const dup = seen.get(seenKey)
     if (dup !== undefined) {
       errors.push(`${lineNo}行目「${name}」: ${dup}行目と同じ人です`)
       return
     }
-    seen.set(key, lineNo)
-    const person = empNo
-      ? active.find((p) => sameEmpNo(p.empNo, empNo))
-      : active.find((p) => normName(p.name) === name)
-    const cur = person ? currentAssignment(data.assignments, person.id) : undefined
-    const action: RosterEntry['action'] = !person ? 'new' : cur?.orgId === found.org.id ? 'same' : 'move'
-    entries.push({
-      line: lineNo,
-      org: found.org,
-      name,
-      empNo,
-      person,
-      action,
-      fromOrg: action === 'move' && cur ? orgById.get(cur.orgId) : undefined,
-    })
+    seen.set(seenKey, lineNo)
+    entries.push({ line: lineNo, org: found.org, name, empNo, person, key, action: 'same', fromOrgs: [] })
   })
+
+  // 同じ人の行をまとめて見て、扱いを決める
+  const byKey = new Map<string, RosterEntry[]>()
+  for (const e of entries) byKey.set(e.key, [...(byKey.get(e.key) ?? []), e])
+  for (const list of byKey.values()) {
+    const person = list[0].person
+    const cur = person ? currentOrgs(data, person.id) : []
+    const joining = list.filter((e) => !cur.some((o) => o.id === e.org.id))
+    // 今のチームが名簿にも書いてあれば、そのまま残して兼務にする
+    const leaving = mode === 'move' && joining.length === list.length ? cur : []
+    joining.forEach((e, i) => {
+      e.action = i > 0 ? 'add' : !person ? 'new' : cur.length === 0 || leaving.length ? 'move' : 'add'
+      if (i === 0) e.fromOrgs = leaving
+    })
+  }
   return { entries, errors }
 }
 
@@ -1211,11 +1278,16 @@ export function parseTsv(text: string): string[][] {
 
 export interface SkillImportPerson {
   name: string
-  /** 同じ名前の在籍者。いなければ新しく登録してこのチームに配属する */
+  /** 評価を付ける在籍者。このチームにいなければ兼務として加える。undefined なら新しく登録してこのチームに配属する */
   person?: Person
-  /** 'team': このチームの在籍者 / 'other': 別のチームの在籍者 / 'new': 新しく登録 */
+  /** 'team': このチームの在籍者 / 'other': 同じ名前の人が別のチームにいる / 'new': 同じ名前の人がいない */
   status: 'team' | 'other' | 'new'
+  /** status が 'other' のとき、同じ名前の在籍者(兼務か、同姓同名の別の人かを画面で選ぶ) */
+  candidates: Person[]
 }
+
+/** 別のチームに同じ名前の人がいるときの選び方(氏名 → その人の ID。'new' は同姓同名の別の人として新しく登録) */
+export type SkillImportChoices = Record<string, string>
 
 export interface SkillImportRow {
   /** 入力の行番号(1始まり) */
@@ -1347,7 +1419,12 @@ export function unifyLevelMarks(table: string[][]): string[][] {
 }
 
 /** parseSkillImport の本体。画面で直した後の表をそのまま読めるように、表(行×列)を受け取る */
-export function parseSkillGrid(data: Dataset, orgId: string, table: string[][]): SkillImportPlan {
+export function parseSkillGrid(
+  data: Dataset,
+  orgId: string,
+  table: string[][],
+  choices: SkillImportChoices = {},
+): SkillImportPlan {
   const errors: string[] = []
   const warnings: string[] = []
   const layout = skillGridLayout(table)
@@ -1380,9 +1457,14 @@ export function parseSkillGrid(data: Dataset, orgId: string, table: string[][]):
     }
     seenNames.add(name)
     const same = activePersons.filter((p) => p.name.replace(/[\s　]+/g, ' ') === name)
-    const person = same.find((p) => members.has(p.id)) ?? same[0]
+    const member = same.find((p) => members.has(p.id))
     personIndexByCol.set(c, people.length)
-    people.push({ name, person, status: !person ? 'new' : members.has(person.id) ? 'team' : 'other' })
+    if (member || same.length === 0) {
+      people.push({ name, person: member, status: member ? 'team' : 'new', candidates: [] })
+    } else {
+      const person = choices[name] === 'new' ? undefined : (same.find((p) => p.id === choices[name]) ?? same[0])
+      people.push({ name, person, status: 'other', candidates: same })
+    }
   }
 
   const existingRows = teamSkillRows(data, orgId)
@@ -1471,9 +1553,6 @@ export function parseSkillGrid(data: Dataset, orgId: string, table: string[][]):
       badCols,
       warnCols,
     })
-  }
-  if (people.some((p) => p.status === 'other')) {
-    warnings.push('別のチームに所属している人がいます（下の表で「別のチーム」の印）。評価は登録しますが、このチームの表には出ません（移すときは「名簿をまとめて登録」を使ってください）')
   }
   return { people, rows, errors, warnings }
 }

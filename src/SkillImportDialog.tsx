@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import {
   ALL_TAB,
+  currentOrgs,
   orgLabel,
+  orgLabels,
   parseSkillGrid,
   parseTsv,
   skillImportAssessments,
@@ -9,6 +11,7 @@ import {
   trimGrid,
   unifyLevelMarks,
   type Dataset,
+  type SkillImportChoices,
 } from './calc'
 import { registerSkillImport } from './data'
 import { SkillImportGrid } from './SkillImportGrid'
@@ -48,7 +51,10 @@ export function SkillImportDialog({
   )
   const tabName = tabs.find((t) => t.id === tabId)?.name
 
-  const plan = useMemo(() => parseSkillGrid(data, orgId, grid), [data, orgId, grid])
+  // 別のチームに同じ氏名の人がいるとき、兼務にするか別の人として登録するか
+  const [choices, setChoices] = useState<SkillImportChoices>({})
+  const plan = useMemo(() => parseSkillGrid(data, orgId, grid, choices), [data, orgId, grid, choices])
+  const others = plan.people.filter((p) => p.status === 'other')
   const adds = useMemo(() => skillImportAssessments(data, plan), [data, plan])
   const newSkills = plan.rows.filter((r) => !r.existing).length
   const errorRows = plan.rows.filter((r) => r.problems.length > 0)
@@ -75,6 +81,7 @@ export function SkillImportDialog({
       onSaved(
         `Excel から取り込みました（スキル 新規 ${r.newSkills}件・更新 ${r.updatedSkills}件、評価 ${r.assessments}件` +
           (r.newPeople ? `、新しい人 ${r.newPeople}名` : '') +
+          (r.joined ? `、兼務などでこのチームに加えた人 ${r.joined}名` : '') +
           '）',
       )
       onClose()
@@ -116,6 +123,7 @@ export function SkillImportDialog({
               disabled={saving}
               onClick={() => {
                 setGrid([])
+                setChoices({})
                 setOnlyErrors(false)
               }}
             >
@@ -141,6 +149,34 @@ export function SkillImportDialog({
                 </span>
               ))}
             </p>
+          )}
+          {others.length > 0 && (
+            <div className="import-same-name">
+              <b>別のチームに、同じ氏名の人が登録されています。</b>同じ人（兼務）か、同姓同名の別の人かを確かめてください。
+              <ul>
+                {others.map((p) => (
+                  <li key={p.name}>
+                    <label>
+                      <b>{p.name}</b>
+                      <select
+                        value={p.person?.id ?? 'new'}
+                        onChange={(e) => setChoices((c) => ({ ...c, [p.name]: e.target.value }))}
+                      >
+                        {p.candidates.map((x) => {
+                          const orgs = currentOrgs(data, x.id)
+                          return (
+                            <option key={x.id} value={x.id}>
+                              {`同じ人：${orgs.length ? `${orgLabels(data, orgs)} と兼務にする` : 'このチームに入れる（今は所属なし）'}${x.empNo ? `（${x.empNo}）` : ''}`}
+                            </option>
+                          )
+                        })}
+                        <option value="new">同姓同名の別の人：新しく登録する</option>
+                      </select>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <SkillImportGrid grid={grid} plan={plan} onlyErrors={onlyErrors && errorRows.length > 0} onChange={writeCells} />
           <p className="hint">

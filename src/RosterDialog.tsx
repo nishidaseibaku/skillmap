@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { orgLabel, parseRoster, sortedOrgs, type Dataset, type RosterEntry } from './calc'
+import { orgLabel, orgLabels, parseRoster, sortedOrgs, type Dataset, type RosterEntry, type RosterMode } from './calc'
 import type { Org } from './types'
 import { registerRoster } from './data'
 import { Dialog, today } from './ui'
@@ -7,12 +7,14 @@ import { Dialog, today } from './ui'
 const ACTION_LABEL: Record<RosterEntry['action'], string> = {
   new: '新規',
   move: '移動',
+  add: '兼務',
   same: '変更なし',
 }
 
 /**
  * 名簿をまとめて登録する。1行に「チーム名」と「氏名」を書くと、各チームに分けて登録する。
- * すでにいる人(社員番号か、無ければ氏名が同じ在籍者)は新しく作らず、書いたチームへ移す。
+ * すでにいる人(社員番号か、無ければ氏名が同じ在籍者)は新しく作らず、書いたチームへ移すか、兼務にする。
+ * 同じ人を2つ以上のチームに書くと、そのすべてに所属する。
  */
 export function RosterDialog({
   data,
@@ -28,7 +30,8 @@ export function RosterDialog({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
 
-  const plan = parseRoster(data, text)
+  const [mode, setMode] = useState<RosterMode>('move')
+  const plan = parseRoster(data, text, mode)
   const changes = plan.entries.filter((e) => e.action !== 'same')
   const canSave = changes.length > 0 && plan.errors.length === 0 && !!date && !saving
 
@@ -47,7 +50,7 @@ export function RosterDialog({
     try {
       const r = await registerRoster(data, plan.entries, date)
       onSaved(
-        `名簿を登録しました（新規 ${r.added}名・移動 ${r.moved}名` + (r.same ? `・変更なし ${r.same}名` : '') + '）',
+        `名簿を登録しました（新規 ${r.added}名・移動 ${r.moved}名・兼務 ${r.joined}名` + (r.same ? `・変更なし ${r.same}名` : '') + '）',
       )
       onClose()
     } catch (err) {
@@ -77,10 +80,21 @@ export function RosterDialog({
             <label htmlFor="roster-date">配属日</label>
             <input id="roster-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 'auto' }} />
           </div>
+          <fieldset className="field">
+            <legend>すでに別のチームにいる人</legend>
+            <label className="check-inline">
+              <input type="radio" name="roster-mode" checked={mode === 'move'} onChange={() => setMode('move')} />
+              書いたチームへ移す
+            </label>
+            <label className="check-inline">
+              <input type="radio" name="roster-mode" checked={mode === 'add'} onChange={() => setMode('add')} />
+              今のチームも残して兼務にする
+            </label>
+          </fieldset>
         </div>
         <div className="field">
           <span className="field-label" id="roster-preview">
-            登録される内容（新規 {count('new')}名・移動 {count('move')}名・変更なし {count('same')}名）
+            登録される内容（新規 {count('new')}名・移動 {count('move')}名・兼務 {count('add')}名・変更なし {count('same')}名）
           </span>
           {groups.length === 0 ? (
             <p className="structure-preview muted">左に入力すると、ここにチームごとに分けて表示します。</p>
@@ -95,7 +109,7 @@ export function RosterDialog({
                         {e.name}
                         {e.empNo && <small className="muted">（{e.empNo}）</small>}{' '}
                         <span className={`roster-tag roster-${e.action}`}>{ACTION_LABEL[e.action]}</span>
-                        {e.action === 'move' && <small className="muted"> {orgLabel(data, e.fromOrg)} から</small>}
+                        {e.action === 'move' && <small className="muted"> {orgLabels(data, e.fromOrgs)} から</small>}
                       </li>
                     ))}
                   </ul>
@@ -106,7 +120,8 @@ export function RosterDialog({
         </div>
       </div>
       <p className="hint">
-        すでに登録されている人（社員番号、無ければ氏名が同じ在籍者）は新しく作らず、書いたチームへ移します（前のチームは配属日で終了）。
+        すでに登録されている人（社員番号、無ければ氏名が同じ在籍者）は新しく作らず、上で選んだとおりに移すか兼務にします（移すときは、前のチームは配属日で終了）。
+        同じ人を2つのチームに書くと、両方に所属します。同姓同名の別の人は、社員番号を書いて区別してください。
         社員番号や雇用区分は、あとから各人のページの「編集」で入れられます。
       </p>
       {plan.errors.map((e) => (

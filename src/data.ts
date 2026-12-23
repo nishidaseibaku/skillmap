@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore'
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
-import { activeMembers, insertAfter, orderMembers, skillImportAssessments, type Dataset, type RosterEntry, type SkillImportPlan } from './calc'
+import { activeMembers, currentAssignments, insertAfter, orderMembers, skillImportAssessments, type Dataset, type RosterEntry, type SkillImportPlan } from './calc'
 import type { Assessment, Certificate, Frequency, Goal, Level, PartnerRank } from './types'
 
 const NAMES = [
@@ -119,7 +119,10 @@ export async function addAssessment(a: NewAssessment): Promise<void> {
   await addDoc(collection(db, 'assessments'), { ...body, serverCreatedAt: serverTimestamp() })
 }
 
-/** 異動: 現所属を終了し新しい所属履歴を開始する(物理削除しない)。2書込みを原子的に行う */
+/**
+ * 異動: 現所属を終了し新しい所属履歴を開始する(物理削除しない)。2書込みを原子的に行う。
+ * currentAssignmentId を渡さなければ、今の所属を残したまま加える(兼務)
+ */
 export async function transferPerson(args: {
   personId: string
   currentAssignmentId: string | undefined
@@ -137,6 +140,11 @@ export async function transferPerson(args: {
     endDate: null,
   })
   await batch.commit()
+}
+
+/** 所属を終える(兼務をやめるとき)。履歴は残る */
+export async function endAssignment(id: string, date: string): Promise<void> {
+  await updateDoc(doc(db, 'assignments', id), { endDate: date })
 }
 
 export interface SkillInput {
@@ -475,15 +483,15 @@ export async function addPersonToTeam(args: {
 }
 
 /**
- * 名簿をまとめて登録する。新しい人は人財と所属履歴を作り、別のチームにいる人は今の所属を終えて新しいチームへ移す。
+ * 名簿をまとめて登録する。新しい人は人財と所属履歴を作り、別のチームにいる人は今の所属を終えて移すか、兼務として加える。
  * すでにそのチームにいる人は何もしない。書込みが多いときは 400 件ずつに分けて保存する。
  */
 export async function registerRoster(
   data: Dataset,
   entries: RosterEntry[],
   date: string,
-): Promise<{ added: number; moved: number; same: number }> {
-  const result = { added: 0, moved: 0, same: 0 }
+): Promise<{ added: number; moved: number; joined: number; same: number }> {
+  const result = { added: 0, moved: 0, joined: 0, same: 0 }
   let batch = writeBatch(db)
   let ops = 0
   const flushIfFull = async () => {
@@ -494,26 +502,31 @@ export async function registerRoster(
     }
   }
   const touched: string[] = []
+  // 名簿の中で2チームに書いた新しい人は、1人だけ作る
+  const newIds = new Map<string, string>()
   for (const e of entries) {
     if (e.action === 'same') {
       result.same++
       continue
     }
-    let personId = e.person?.id
+    let personId = e.person?.id ?? newIds.get(e.key)
     if (!personId) {
       const ref = doc(collection(db, 'persons'))
       batch.set(ref, { empNo: e.empNo, name: e.name, employmentType: '', isActive: true })
       personId = ref.id
+      newIds.set(e.key, ref.id)
       ops++
       result.added++
-    } else {
-      const cur = data.assignments.find((x) => x.personId === personId && x.endDate === null)
-      if (cur) {
+    } else if (e.action === 'move') {
+      for (const cur of currentAssignments(data.assignments, personId)) {
+        if (!e.fromOrgs.some((o) => o.id === cur.orgId)) continue
         batch.update(doc(db, 'assignments', cur.id), { endDate: date })
         ops++
         touched.push(cur.orgId)
       }
       result.moved++
+    } else {
+      result.joined++
     }
     batch.set(doc(collection(db, 'assignments')), { personId, orgId: e.org.id, startDate: date, endDate: null })
     ops++
@@ -527,7 +540,7 @@ export async function registerRoster(
 
 /**
  * Excel のスキルマップを取り込む。
- * - 新しい人は人財を作り、このチームに配属する
+ * - 新しい人は人財を作り、このチームに配属する。別のチームの人は、今の所属を残したままこのチームにも加える(兼務)
  * - 新しいスキルは版1を作り、このチームの要求スキルとして末尾に追加する(コア・CCP/O-PRP は付けない)
  * - すでにあるスキルは頻度と適正人数を更新する(内容は同じなので版は増やさない)
  * - 評価は今のレベルと違うマスだけ追記する(評価者は空欄、根拠は「Excel から取込」)
@@ -540,8 +553,8 @@ export async function registerSkillImport(
   assessedOn: string,
   /** 取り込んだスキルを入れるタブ(null はタブに入れない＝all にだけ出る) */
   tabId: string | null = null,
-): Promise<{ newPeople: number; newSkills: number; updatedSkills: number; assessments: number }> {
-  const result = { newPeople: 0, newSkills: 0, updatedSkills: 0, assessments: 0 }
+): Promise<{ newPeople: number; joined: number; newSkills: number; updatedSkills: number; assessments: number }> {
+  const result = { newPeople: 0, joined: 0, newSkills: 0, updatedSkills: 0, assessments: 0 }
   let batch = writeBatch(db)
   let ops = 0
   const step = async (n = 1) => {
@@ -554,7 +567,13 @@ export async function registerSkillImport(
   }
   const personIds = plan.people.map((p) => p.person?.id)
   for (const [i, p] of plan.people.entries()) {
-    if (p.person) continue
+    if (p.person) {
+      if (p.status === 'team') continue
+      batch.set(doc(collection(db, 'assignments')), { personId: p.person.id, orgId, startDate: assessedOn, endDate: null })
+      result.joined++
+      await step()
+      continue
+    }
     const ref = doc(collection(db, 'persons'))
     batch.set(ref, { empNo: '', name: p.name, employmentType: '', isActive: true })
     batch.set(doc(collection(db, 'assignments')), { personId: ref.id, orgId, startDate: assessedOn, endDate: null })
@@ -695,10 +714,10 @@ export async function updatePerson(
   await updateDoc(doc(db, 'persons', id), input)
 }
 
-/** 人を削除する(物理削除せず isActive=false)。現所属があればその日付で終える。まとめて原子的に行う */
-export async function removePerson(id: string, currentAssignmentId: string | undefined, date: string): Promise<void> {
+/** 人を削除する(物理削除せず isActive=false)。現所属(兼務先も)はその日付で終える。まとめて原子的に行う */
+export async function removePerson(id: string, currentAssignmentIds: string[], date: string): Promise<void> {
   const batch = writeBatch(db)
   batch.update(doc(db, 'persons', id), { isActive: false })
-  if (currentAssignmentId) batch.update(doc(db, 'assignments', currentAssignmentId), { endDate: date })
+  for (const a of currentAssignmentIds) batch.update(doc(db, 'assignments', a), { endDate: date })
   await batch.commit()
 }

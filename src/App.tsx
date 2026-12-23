@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { licenseNameOptions, orgsByDepartment, sortedOrgs, type Dataset } from './calc'
+import { currentAssignment, licenseNameOptions, orgsByDepartment, sortedOrgs, type Dataset } from './calc'
 import { useDataset } from './data'
 import { dashboardHref, licensesHref, trainingsHref, useRoute, teamHref } from './router'
 import { DashboardPage } from './DashboardPage'
@@ -363,5 +363,5 @@ export default function App({ user }: { user: User }) {
 }
 
 function currentTeamOf(data: Dataset, personId: string): string | undefined {
-  return data.assignments.find((a) => a.personId === personId && a.endDate === null)?.orgId
+  return currentAssignment(data.assignments, personId)?.orgId
 }

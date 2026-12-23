@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { orgLabel, skillHolders, teamTabs, type Dataset } from './calc'
+import { orgLabels, skillHolders, teamTabs, type Dataset } from './calc'
 import { createSkillForTeam, removeSkillFromTeam, touchOrgs, updateSkillAndRequirement } from './data'
 import { Dialog, LevelBadge } from './ui'
 import type { Skill } from './types'
@@ -235,7 +235,7 @@ function SkillHolders({ data, skill }: { data: Dataset; skill: Skill }) {
           {holders.map((h) => (
             <li key={h.person.id}>
               <LevelBadge level={h.level} compact /> <b>{h.person.name}</b>{' '}
-              <span className="muted">{orgLabel(data, h.org)}</span>
+              <span className="muted">{orgLabels(data, h.orgs)}</span>
             </li>
           ))}
         </ul>

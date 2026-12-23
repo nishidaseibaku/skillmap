@@ -1,8 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { currentAssignment, orgLabel, sortedOrgs, type Dataset } from './calc'
-import { touchOrgs, transferPerson } from './data'
+import { currentAssignments, currentOrgs, orgLabel, orgLabels, sortedOrgs, type Dataset } from './calc'
+import { endAssignment, touchOrgs, transferPerson } from './data'
 import { Dialog, today } from './ui'
 
+/** move: 今の所属を終えて移る / add: 今の所属を残して加える / end: 兼務の1つを終える */
+type Mode = 'move' | 'add' | 'end'
+
+/** 異動と、兼務(2つ以上のチームに所属すること)の追加・終了 */
 export function TransferDialog({
   data,
   personId,
@@ -15,10 +19,16 @@ export function TransferDialog({
   onSaved: (message: string) => void
 }) {
   const person = data.persons.find((p) => p.id === personId)!
-  const cur = currentAssignment(data.assignments, personId)
-  const curOrg = data.orgs.find((o) => o.id === cur?.orgId)
-  const candidates = sortedOrgs(data).filter((o) => o.id !== cur?.orgId)
+  const curs = currentAssignments(data.assignments, personId)
+  const orgName = (id: string) => orgLabel(data, data.orgs.find((o) => o.id === id))
+  const candidates = sortedOrgs(data).filter((o) => !curs.some((a) => a.orgId === o.id))
 
+  const [mode, setMode] = useState<Mode>('move')
+  // 終える所属(異動元、または終える兼務)。所属が1つならそれに決まる
+  const [fromId, setFromId] = useState(curs.length === 1 ? curs[0].id : '')
+  const from = curs.find((a) => a.id === fromId)
+  const needFrom = mode === 'end' || (mode === 'move' && curs.length > 0)
+  const needTo = mode !== 'end'
   const [toOrgId, setToOrgId] = useState('')
   const [date, setDate] = useState(today())
   const [saving, setSaving] = useState(false)
@@ -28,42 +38,87 @@ export function TransferDialog({
   async function submit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
-    if (!toOrgId || !date || saving) return
+    if ((needTo && !toOrgId) || (needFrom && !from) || !date || saving) return
     setSaving(true)
     setError(undefined)
     try {
-      await transferPerson({ personId, currentAssignmentId: cur?.id, toOrgId, date })
-      // 異動元・異動先の両方のメンバーが変わる
-      await touchOrgs([cur?.orgId, toOrgId])
-      const to = data.orgs.find((o) => o.id === toOrgId)
-      onSaved(`${person.name} さんを「${orgLabel(data, to)}」へ異動しました。これまでのスキルは保持されます`)
+      if (mode === 'end') {
+        await endAssignment(from!.id, date)
+        await touchOrgs([from!.orgId])
+        onSaved(`${person.name} さんの「${orgName(from!.orgId)}」の所属を終えました。これまでのスキルは保持されます`)
+      } else {
+        const leaving = mode === 'move' ? from : undefined
+        await transferPerson({ personId, currentAssignmentId: leaving?.id, toOrgId, date })
+        // 異動元・異動先の両方のメンバーが変わる
+        await touchOrgs([leaving?.orgId, toOrgId])
+        onSaved(
+          mode === 'move'
+            ? `${person.name} さんを「${orgName(toOrgId)}」へ異動しました。これまでのスキルは保持されます`
+            : `${person.name} さんを「${orgName(toOrgId)}」の兼務にしました`,
+        )
+      }
       onClose()
     } catch (err) {
-      setError(`異動を保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
+      setError(`保存できませんでした。もう一度お試しください。(${(err as Error).message})`)
       setSaving(false)
     }
   }
 
   return (
-    <Dialog title="異動" onClose={onClose}>
+    <Dialog title="異動・兼務" onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <p className="dialog-sub">
-          <b>{person.name}</b> さん ／ 現所属: <b>{orgLabel(data, curOrg)}</b>
+          <b>{person.name}</b> さん ／ 現所属: <b>{orgLabels(data, currentOrgs(data, personId))}</b>
         </p>
+        {curs.length > 0 && (
+          <fieldset className="field">
+            <legend>内容</legend>
+            <label className="check-inline">
+              <input type="radio" name="mode" checked={mode === 'move'} onChange={() => setMode('move')} />
+              異動する（今の所属を終えて、別のチームへ移る）
+            </label>
+            <label className="check-inline">
+              <input type="radio" name="mode" checked={mode === 'add'} onChange={() => setMode('add')} />
+              兼務を追加する（今の所属はそのまま）
+            </label>
+            {curs.length > 1 && (
+              <label className="check-inline">
+                <input type="radio" name="mode" checked={mode === 'end'} onChange={() => setMode('end')} />
+                兼務を終える
+              </label>
+            )}
+          </fieldset>
+        )}
+        {needFrom && curs.length > 1 && (
+          <div className="field">
+            <label htmlFor="fromOrg">{mode === 'move' ? '異動元チーム' : '終えるチーム'}</label>
+            <select id="fromOrg" value={fromId} onChange={(e) => setFromId(e.target.value)}>
+              <option value="">選択してください</option>
+              {curs.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {orgName(a.orgId)}
+                </option>
+              ))}
+            </select>
+            {touched && !from && <p className="error-text">チームを選んでください</p>}
+          </div>
+        )}
+        {needTo && (
+          <div className="field">
+            <label htmlFor="toOrg">{mode === 'move' ? '異動先チーム' : '兼務するチーム'}</label>
+            <select id="toOrg" value={toOrgId} onChange={(e) => setToOrgId(e.target.value)}>
+              <option value="">選択してください</option>
+              {candidates.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {orgLabel(data, o)}
+                </option>
+              ))}
+            </select>
+            {touched && !toOrgId && <p className="error-text">チームを選んでください</p>}
+          </div>
+        )}
         <div className="field">
-          <label htmlFor="toOrg">異動先チーム</label>
-          <select id="toOrg" value={toOrgId} onChange={(e) => setToOrgId(e.target.value)}>
-            <option value="">選択してください</option>
-            {candidates.map((o) => (
-              <option key={o.id} value={o.id}>
-                {orgLabel(data, o)}
-              </option>
-            ))}
-          </select>
-          {touched && !toOrgId && <p className="error-text">異動先を選んでください</p>}
-        </div>
-        <div className="field">
-          <label htmlFor="transferDate">異動日</label>
+          <label htmlFor="transferDate">{mode === 'move' ? '異動日' : mode === 'add' ? '兼務の開始日' : '終了日'}</label>
           <input id="transferDate" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         {error && (
@@ -76,7 +131,7 @@ export function TransferDialog({
             キャンセル
           </button>
           <button type="submit" className="btn primary" disabled={saving}>
-            {saving ? '保存中…' : error ? '再試行して保存' : '異動する'}
+            {saving ? '保存中…' : error ? '再試行して保存' : mode === 'move' ? '異動する' : mode === 'add' ? '兼務を追加' : '兼務を終える'}
           </button>
         </div>
       </form>

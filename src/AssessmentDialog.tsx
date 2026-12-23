@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { currentAssessment, currentAssignment, skillAssessors, type Dataset } from './calc'
+import { currentAssessment, currentAssignments, skillAssessors, type Dataset } from './calc'
 import { addAssessment, touchOrgs } from './data'
 import { Dialog, LevelBadge, today } from './ui'
 import { LEVELS, type Level } from './types'
@@ -74,7 +74,7 @@ export function AssessmentDialog({
         basis: '', // 根拠の記入はしない運用(項目は過去の記録との互換のため残す)
       })
       // 評価はその人の現所属チームのマトリクスに出るので、そのチームの更新日を更新する
-      await touchOrgs([currentAssignment(data.assignments, personId)?.orgId])
+      await touchOrgs(currentAssignments(data.assignments, personId).map((a) => a.orgId))
       onSaved(
         clearing
           ? `${person.name} さんの「${skill.name}」の評価を取り消しました（未評価に戻しました）`

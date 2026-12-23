@@ -696,6 +696,11 @@ a.dash-rate { margin: -4px -6px; padding: 4px 6px; }
 .ig-input { display: block; width: 100%; min-width: 0; min-height: 28px; padding: 4px 6px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; text-align: inherit; resize: none; field-sizing: content; }
 .roster-tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--muted); }
 .roster-tag.roster-new { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.roster-tag.roster-add { border-color: var(--accent); color: var(--accent); }
+.import-same-name { background: var(--warn-soft); border: 1px solid var(--warn); border-radius: var(--radius); padding: 8px 10px; margin: 0 0 8px; font-size: 13px; }
+.import-same-name ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.import-same-name label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.import-same-name select { width: auto; max-width: 100%; }
 .roster-tag.roster-move { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
 .dept-name { margin: 0 0 2px; font-size: 13px; }
 

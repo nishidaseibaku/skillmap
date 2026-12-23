@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, orderMembers, parseSkillGrid, trimGrid, unifyLevelMarks, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, currentOrgs, orderMembers, parseSkillGrid, trimGrid, unifyLevelMarks, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -466,7 +466,7 @@ describe('skillHolders', () => {
       a('a6', 'p4', 's9', 1), // 別チーム
       a('a7', 'p4', 's8', 4), // 作業内容が違うので別スキル
     ]
-    expect(skillHolders(d, d.skills[0]).map((h) => [h.person.id, h.level, h.org?.id])).toEqual([
+    expect(skillHolders(d, d.skills[0]).map((h) => [h.person.id, h.level, h.orgs[0]?.id])).toEqual([
       ['p1', 3, 'o1'],
       ['p4', 1, 'o2'],
     ])
@@ -689,13 +689,13 @@ describe('parseRoster', () => {
     const text = ['チーム名\t氏名', '1チーム\tA', '2チーム\tB', '2チーム, 新人 太郎', '1チーム', '　新人 花子', '2チーム\t別人\t001'].join('\n')
     const plan = parseRoster(d, text)
     expect(plan.errors).toEqual([])
-    expect(plan.entries.map((e) => [e.line, e.org.id, e.name, e.action, e.fromOrg?.id])).toEqual([
+    expect(plan.entries.map((e) => [e.line, e.org.id, e.name, e.action, e.fromOrgs[0]?.id])).toEqual([
       [2, 'o1', 'A', 'same', undefined],
       [3, 'o2', 'B', 'move', 'o1'],
       [4, 'o2', '新人 太郎', 'new', undefined],
       [6, 'o1', '新人 花子', 'new', undefined],
-      // 社員番号があれば番号で同じ人を探す(001 は A)
-      [7, 'o2', '別人', 'move', 'o1'],
+      // 社員番号があれば番号で同じ人を探す(001 は A)。A は2行目で1チームにも書いてあるので兼務
+      [7, 'o2', '別人', 'add', undefined],
     ])
     expect(plan.entries[4].person?.id).toBe('p1')
   })
@@ -715,6 +715,58 @@ describe('parseRoster', () => {
     expect(plan.errors[0]).toContain('複数の部門')
     expect(plan.errors[1]).toContain('2行目と同じ人')
     expect(plan.errors[2]).toContain('見つかりません')
+  })
+})
+
+describe('兼務(2つ以上のチームに所属)', () => {
+  const dual = () => {
+    const d = base()
+    d.assignments.push({ id: 'g9', personId: 'p1', orgId: 'o2', startDate: '2026-05-01', endDate: null })
+    return d
+  }
+  it('両方のチームのメンバーになり、先に所属したほうを主な所属にする', () => {
+    const d = dual()
+    expect(activeMembers(d.persons, d.assignments, 'o1').map((p) => p.id)).toContain('p1')
+    expect(activeMembers(d.persons, d.assignments, 'o2').map((p) => p.id)).toEqual(['p1'])
+    expect(currentOrgs(d, 'p1').map((o) => o.id)).toEqual(['o1', 'o2'])
+  })
+  it('人財画面は両方の要求スキルを出す', () => {
+    const d = dual()
+    d.skills.push({ id: 's3', name: '別チーム', criteria: '', important: false, isActive: true })
+    d.requirements.push({ id: 'r3', orgId: 'o2', skillId: 's3', requiredCount: 1, masteryLevel: 3, isActive: true })
+    const v = personView(d, 'p1')
+    expect(v.required.map((r) => [r.skill.id, r.teams.map((o) => o.id)]).sort()).toEqual([
+      ['s1', ['o1']],
+      ['s2', ['o1']],
+      ['s3', ['o2']],
+    ])
+  })
+  it('研修の一覧は、全体では1回だけ、チームで絞ればそのチームに出す', () => {
+    const d = dual()
+    const ids = (f: string) => trainingMatrix(d, f).groups.flatMap((g) => g.rows.map((r) => [g.org?.id, r.person.id]))
+    expect(ids('all').filter(([, p]) => p === 'p1')).toEqual([['o1', 'p1']])
+    expect(ids('o2')).toEqual([['o2', 'p1']])
+  })
+  it('ダッシュボードの合計は1人として数える', () => {
+    const one = dashboard(base(), '2026-12-23')
+    const two = dashboard(dual(), '2026-12-23')
+    expect(two.total.members).toBe(one.total.members)
+    expect(two.groups.flatMap((g) => g.rows).find((r) => r.org.id === 'o2')?.members).toBe(1)
+  })
+  it('名簿: 2チームに書いた人は両方に所属し、mode が add なら今のチームも残す', () => {
+    const show = (d: Dataset, text: string, mode?: 'move' | 'add') =>
+      parseRoster(d, text, mode).entries.map((e) => [e.org.id, e.name, e.action, e.fromOrgs.map((o) => o.id)])
+    expect(show(base(), '1チーム\t新人\n2チーム\t新人')).toEqual([['o1', '新人', 'new', []], ['o2', '新人', 'add', []]])
+    expect(show(base(), '1チーム\tA\n2チーム\tA')).toEqual([['o1', 'A', 'same', []], ['o2', 'A', 'add', []]])
+    expect(show(base(), '2チーム\tA', 'add')).toEqual([['o2', 'A', 'add', []]])
+    expect(show(base(), '2チーム\tA')).toEqual([['o2', 'A', 'move', ['o1']]])
+  })
+  it('Excel 取り込み: 別のチームの同じ氏名は兼務が初期値で、別の人としても登録できる', () => {
+    const table = [['作業工程', '作業内容', '作業基準', '氏名'], ['', '', '', 'A'], ['X', 'Y', 'Z', '3']]
+    const a = parseSkillGrid(base(), 'o2', table)
+    expect(a.people.map((p) => [p.person?.id, p.status])).toEqual([['p1', 'other']])
+    const b = parseSkillGrid(base(), 'o2', table, { A: 'new' })
+    expect(b.people.map((p) => [p.person?.id, p.status, p.candidates.length])).toEqual([[undefined, 'other', 1]])
   })
 })
 

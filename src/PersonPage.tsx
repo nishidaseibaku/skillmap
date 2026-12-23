@@ -1,6 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  currentAssignment,
   expiryState,
   orgLabel,
   personView,
@@ -42,7 +41,6 @@ export function PersonPage({
   if (!person.isActive) return <p className="empty">{person.name} さんは削除されています。</p>
 
   const view = personView(data, personId)
-  const cur = currentAssignment(data.assignments, personId)
   const skillName = (id: string) => data.skills.find((s) => s.id === id)
   const orgName = (id: string) => {
     const o = data.orgs.find((x) => x.id === id)
@@ -99,7 +97,15 @@ export function PersonPage({
           <p className="muted">
             {person.empNo ? `社員番号 ${person.empNo}` : '社員番号 未入力'}
             {person.employmentType && ` ／ ${person.employmentType}`} ／ 現所属:{' '}
-            {view.currentOrg && cur ? <a href={teamHref(view.currentOrg.id)}>{orgLabel(data, view.currentOrg)}</a> : '未所属'}
+            {view.currentOrgs.length === 0
+              ? '未所属'
+              : view.currentOrgs.map((o, i) => (
+                  <Fragment key={o.id}>
+                    {i > 0 && '・'}
+                    <a href={teamHref(o.id)}>{orgLabel(data, o)}</a>
+                  </Fragment>
+                ))}
+            {view.currentOrgs.length > 1 && <span className="tag">兼務</span>}
           </p>
         </div>
         <div className="head-actions">
@@ -107,7 +113,7 @@ export function PersonPage({
             氏名を編集・削除
           </button>
           <button type="button" className="btn" onClick={() => onTransfer(personId)}>
-            異動する
+            異動・兼務
           </button>
         </div>
       </header>
@@ -118,7 +124,7 @@ export function PersonPage({
         {view.required.length === 0 ? (
           <p className="empty">現所属に要求スキルが登録されていません。</p>
         ) : (
-          <SkillTable data={data} rows={view.required} personId={personId} onEvaluate={onEvaluate} showRequirement />
+          <SkillTable data={data} rows={view.required} personId={personId} onEvaluate={onEvaluate} showRequirement showTeams={view.currentOrgs.length > 1} />
         )}
       </Fold>
 
@@ -473,7 +479,7 @@ function SkillTable({
   personId: string
   onEvaluate: (personId: string, skillId: string) => void
   showRequirement?: boolean
-  /** どこのチームのスキルかを出す(現所属外のスキル) */
+  /** どこのチームのスキルかを出す(現所属外のスキルと、兼務の人の要求スキル) */
   showTeams?: boolean
 }) {
   return (
