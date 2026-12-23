@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, orderMembers, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, orderMembers, parseSkillGrid, trimGrid, unifyLevelMarks, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, isStaleCriteria, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -784,12 +784,31 @@ describe('parseSkillImport', () => {
     const bad = excel.replace('2\t4\t－', '○\t4\t－')
     expect(parseSkillImport(d, 'o1', bad).errors[0]).toContain('レベル（1〜4）ではありません')
   })
+  it('評価の 0・－・空欄を「ー」にそろえ、評価なしとして読む(適正人数などの 0 は変えない)', () => {
+    const d = base()
+    const g = unifyLevelMarks(trimGrid(parseTsv(excel.replace('2\t4\t－', '0\t４\t０').replace('×\t4\t3', '×\t0\t0'))))
+    expect(g).toHaveLength(6) // 末尾の空の行は落とす
+    expect(g[2].slice(5)).toEqual(['0', '0', 'ー', '4', 'ー'])
+    expect(g[5].slice(7)).toEqual(['4', 'ー', 'ー'])
+    const plan = parseSkillGrid(d, 'o1', g)
+    expect(plan.errors).toEqual([])
+    expect([...plan.rows[0].levels]).toEqual([[1, 4]])
+  })
+  it('0 は表をそろえる前でもエラーにしない', () => {
+    expect(parseSkillImport(base(), 'o1', excel.replace('2\t4\t－', '0\t4\t－')).errors).toEqual([])
+  })
+  it('原因のマスの列番号を付け、氏名の無い列の値は知らせる', () => {
+    const plan = parseSkillImport(base(), 'o1', excel.replace('2\t4\t－', '○\t4\t－\t3'))
+    expect([...plan.rows[0].badCols]).toEqual([7])
+    expect([...plan.rows[0].warnCols]).toEqual([10])
+    expect(plan.warnings.some((w) => w.startsWith('3行目: 氏名の無い列'))).toBe(true)
+  })
   it('エラーは行に付け、読めなかったマスと場所(何行目・作業工程・基準)が分かるようにする', () => {
     const d = base()
     const plan = parseSkillImport(d, 'o1', excel.replace('2\t4\t－', '○\t4\t－'))
     const row = plan.rows.find((r) => r.line === 3)!
     expect(row.problems).toHaveLength(1)
-    expect([...row.badCells]).toEqual([[0, '○']])
+    expect([...row.badCols]).toEqual([7])
     expect(plan.errors[0]).toMatch(/^3行目（基礎教育計画／教育計画に沿ったカリキュラムを履修し…）: 「A」の列/)
     expect(plan.rows.filter((r) => r.problems.length === 0)).toHaveLength(3)
   })

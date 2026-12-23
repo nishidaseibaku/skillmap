@@ -665,24 +665,36 @@ a.dash-rate { margin: -4px -6px; padding: 4px 6px; }
 .import-text { width: 100%; font-family: inherit; font-size: 12px; }
 .import-preview h3 { font-size: 14px; margin: 8px 0 6px; }
 .import-people { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 8px; font-size: 13px; }
-.import-table-wrap { max-height: 320px; overflow: auto; }
-.import-table { font-size: 12px; }
-.import-table th, .import-table td { padding: 4px 8px; vertical-align: top; }
-.import-table thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; white-space: nowrap; }
-.import-criteria { white-space: pre-line; min-width: 220px; }
-.import-level { text-align: center; }
 .roster-tag.import-new { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .roster-tag.import-other { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
 .warn-text { color: var(--warn); margin: 4px 0 0; font-size: 13px; }
 .import-error-summary { background: var(--alert-soft); border: 1px solid var(--alert); border-radius: var(--radius); padding: 8px 10px; margin: 8px 0; font-size: 13px; }
 .import-bad-sample { color: var(--alert); font-weight: 700; }
 .import-only-errors { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
-.import-table tr.import-error-row > td { background: var(--alert-soft); }
-.import-table tr > td.import-bad { background: var(--alert); color: #fff; font-weight: 700; }
-.import-line { display: block; font-size: 10px; }
-.import-missing { color: var(--alert); font-weight: 700; }
-.import-status { min-width: 240px; }
 .import-problem { color: var(--alert); font-weight: 700; }
+/* 貼り付けた Excel の表(罫線付き・その場で編集) */
+.dialog.wide:has(.import-grid) { width: min(1500px, calc(100vw - 24px)); }
+.import-grid-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.import-grid-wrap { --grid-line: color-mix(in srgb, var(--muted) 45%, var(--surface)); max-height: 55vh; overflow: auto; border-color: var(--grid-line); }
+.import-grid { width: max-content; min-width: 100%; font-size: 12px; }
+.import-grid th, .import-grid td { padding: 3px 6px; border-right: 1px solid var(--grid-line); border-bottom: 1px solid var(--grid-line); vertical-align: middle; }
+.import-grid thead { position: sticky; top: 0; z-index: 2; }
+.import-grid thead th { position: static; background: var(--bg); color: var(--text); text-align: center; white-space: pre-line; font-weight: 700; }
+.import-grid tbody .ig-no, .import-grid thead .ig-no { position: sticky; left: 0; z-index: 1; background: var(--bg); color: var(--muted); text-align: center; font-weight: 400; min-width: 28px; }
+.ig-status { min-width: 56px; max-width: 220px; }
+.ig-error-row .ig-status { min-width: 200px; }
+.ig-cell { cursor: text; white-space: pre-line; }
+.ig-cell:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
+.ig-long { min-width: 260px; max-width: 360px; }
+.ig-mid { min-width: 120px; max-width: 200px; }
+.import-grid .ig-short, .import-grid .ig-computed { min-width: 48px; max-width: 110px; text-align: center; }
+.import-grid td.ig-computed { background: var(--bg); color: var(--muted); }
+.ig-inherited { color: var(--muted); opacity: 0.75; }
+.import-grid tr.ig-error-row > td { background: var(--alert-soft); }
+.import-grid tr > td.ig-warn { background: var(--warn-soft); color: var(--warn); font-weight: 700; }
+.import-grid tr > td.ig-bad { background: var(--alert); color: #fff; font-weight: 700; }
+.import-grid tr > .ig-cell.ig-editing { padding: 0; background: var(--surface); outline: 2px solid var(--accent); outline-offset: -2px; }
+.ig-input { display: block; width: 100%; min-width: 0; min-height: 28px; padding: 4px 6px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; text-align: inherit; resize: none; field-sizing: content; }
 .roster-tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--muted); }
 .roster-tag.roster-new { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .roster-tag.roster-move { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }

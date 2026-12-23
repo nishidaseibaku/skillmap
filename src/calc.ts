@@ -1240,16 +1240,16 @@ export interface SkillImportRow {
   criteria: string
   frequency: Frequency | null
   requiredCount: number
-  /** 人(people の添字)ごとのレベル。「－」や空欄は入れない */
+  /** 人(people の添字)ごとのレベル。「0」「－」や空欄は入れない */
   levels: Map<number, Level>
   /** 同じスキル(作業工程・内容・基準が同じ)がチームにあれば、その要求とスキル */
   existing?: { requirement: Requirement; skill: Skill }
   /** この行の取り込めない理由(空ならこの行は問題なし) */
   problems: string[]
-  /** レベルとして読めなかったマス(人の添字 → 入っていた値) */
-  badCells: Map<number, string>
-  /** 適正人数が読めなかったとき、その値 */
-  badCount?: string
+  /** 取り込めない原因のマス(表の列番号) */
+  badCols: Set<number>
+  /** 取り込めるが確かめてほしいマス(表の列番号。読めない頻度・氏名の無い列の値) */
+  warnCols: Set<number>
 }
 
 export interface SkillImportPlan {
@@ -1269,26 +1269,40 @@ const oneLine = (s: string) =>
     .join('\n')
 
 const LEVEL_CHARS: Record<string, Level> = { '1': 1, '2': 2, '3': 3, '4': 4, '１': 1, '２': 2, '３': 3, '４': 4 }
-const BLANK_MARKS = new Set(['', '-', '－', 'ー', '―', '‐', '—'])
+/** 評価なし(OJT をしていない)のマス。Excel では「0」や「－」などで書かれている */
+const BLANK_MARKS = new Set(['', '-', '－', 'ー', '―', '‐', '—', '–', '−', '0', '０'])
+/** 評価なしの表示。チーム画面の未評価と同じ記号 */
+const NOT_RATED = 'ー'
 
 /**
  * Excel のスキルマップ(見出し「作業工程」「作業(スキル)内容」「作業(スキル)基準」「頻度」「適正人数」… と氏名の列)を読む。
  * 結合セルは貼り付けると2行目以降が空欄になるので、作業工程は上の値を引き継ぐ(作業内容も、同じ作業工程の中では引き継ぐ)。
- * 「適性人数クリア」「現在習得人数」は計算した値なので読まない。マスの「－」と空欄は未評価として何も登録しない。
+ * 「適性人数クリア」「現在習得人数」は計算した値なので読まない。マスの「0」「－」と空欄は未評価として何も登録しない。
  */
 export function parseSkillImport(data: Dataset, orgId: string, text: string): SkillImportPlan {
-  const errors: string[] = []
-  const warnings: string[] = []
-  const table = parseTsv(text)
+  return parseSkillGrid(data, orgId, parseTsv(text))
+}
+
+/** 貼り付けた表の、どの列・どの行が何かを見出しから決める。見出しの行が無ければ undefined */
+export interface SkillGridLayout {
+  headIndex: number
+  /** 最初のスキルの行 */
+  firstRow: number
+  cName: number
+  cContent: number
+  cCriteria: number
+  cFreq: number
+  cCount: number
+  /** 計算した値の列(適性人数クリア・現在習得人数)。取り込まない */
+  computed: number[]
+  firstPersonCol: number
+  /** 氏名の列(列 → 氏名) */
+  names: Map<number, string>
+}
+
+export function skillGridLayout(table: string[][]): SkillGridLayout | undefined {
   const headIndex = table.findIndex((r) => r.some((c) => squash(c) === '作業工程'))
-  if (headIndex < 0) {
-    return {
-      people: [],
-      rows: [],
-      errors: text.trim() ? ['見出しの行（作業工程・作業(スキル)内容・作業(スキル)基準…）も含めてコピーしてください'] : [],
-      warnings,
-    }
-  }
+  if (headIndex < 0) return undefined
   const head = table[headIndex].map(squash)
   const col = (pred: (h: string) => boolean) => head.findIndex(pred)
   const cName = col((h) => h === '作業工程')
@@ -1296,26 +1310,75 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
   const cCriteria = col((h) => h.includes('基準'))
   const cFreq = col((h) => h === '頻度')
   const cCount = col((h) => h === '適正人数')
-  const known = [cName, cContent, cCriteria, cFreq, cCount, col((h) => h.includes('クリア')), col((h) => h.includes('習得人数'))]
-  if (cCriteria < 0) errors.push('「作業(スキル)基準」の列が見つかりません')
-  const firstPersonCol = Math.max(...known) + 1
+  const computed = [col((h) => h.includes('クリア')), col((h) => h.includes('習得人数'))].filter((c) => c >= 0)
+  const firstPersonCol = Math.max(cName, cContent, cCriteria, cFreq, cCount, ...computed) + 1
 
   // 見出しの下の、作業工程・基準が空の行は氏名の行(「氏名」の結合セルの下に名前が並ぶ)
   const names = new Map<number, string>()
-  let i = headIndex + 1
+  let firstRow = headIndex + 1
   const isText = (r: string[], c: number) => c >= 0 && (r[c] ?? '').trim() !== ''
-  while (i < table.length && !isText(table[i], cName) && !isText(table[i], cCriteria) && !isText(table[i], cContent)) {
-    table[i].forEach((c, j) => {
+  while (
+    firstRow < table.length &&
+    !isText(table[firstRow], cName) &&
+    !isText(table[firstRow], cCriteria) &&
+    !isText(table[firstRow], cContent)
+  ) {
+    table[firstRow].forEach((c, j) => {
       const n = c.trim().replace(/[\s　]+/g, ' ')
       if (j >= firstPersonCol && n && n !== '氏名') names.set(j, n)
     })
-    i++
+    firstRow++
   }
   // 見出し行に直接名前を書いている形にも対応する
   table[headIndex].forEach((c, j) => {
     const n = c.trim().replace(/[\s　]+/g, ' ')
     if (j >= firstPersonCol && n && n !== '氏名' && !names.has(j)) names.set(j, n)
   })
+  return { headIndex, firstRow, cName, cContent, cCriteria, cFreq, cCount, computed, firstPersonCol, names }
+}
+
+/** 貼り付けた表を編集用に整える: 右と下の空の列・行を落とし、どの行も同じ列数にそろえる */
+export function trimGrid(table: string[][]): string[][] {
+  const filled = (r: string[]) => r.reduce((n, c, i) => (c.trim() ? i + 1 : n), 0)
+  const width = Math.max(0, ...table.map(filled))
+  let height = table.length
+  while (height > 0 && filled(table[height - 1]) === 0) height--
+  return table.slice(0, height).map((r) => Array.from({ length: width }, (_, i) => r[i] ?? ''))
+}
+
+/** 評価のマスの書き方をそろえる: 「0」「－」「-」・空欄など(OJT をしていない)は「ー」、全角の数字は半角にする */
+export function unifyLevelMarks(table: string[][]): string[][] {
+  const layout = skillGridLayout(table)
+  if (!layout) return table
+  const { cName, cContent, cCriteria, firstRow, names } = layout
+  return table.map((r, i) => {
+    if (i < firstRow || ![cName, cContent, cCriteria].some((c) => c >= 0 && (r[c] ?? '').trim())) return r
+    return r.map((c, j) => {
+      if (!names.has(j)) return c
+      const v = c.trim()
+      return BLANK_MARKS.has(v) ? NOT_RATED : LEVEL_CHARS[v] ? String(LEVEL_CHARS[v]) : c
+    })
+  })
+}
+
+/** parseSkillImport の本体。画面で直した後の表をそのまま読めるように、表(行×列)を受け取る */
+export function parseSkillGrid(data: Dataset, orgId: string, table: string[][]): SkillImportPlan {
+  const errors: string[] = []
+  const warnings: string[] = []
+  const layout = skillGridLayout(table)
+  if (!layout) {
+    return {
+      people: [],
+      rows: [],
+      errors: table.some((r) => r.some((c) => c.trim()))
+        ? ['見出しの行（作業工程・作業(スキル)内容・作業(スキル)基準…）も含めてコピーしてください']
+        : [],
+      warnings,
+    }
+  }
+  const { cName, cContent, cCriteria, cFreq, cCount, firstPersonCol, names } = layout
+  if (cCriteria < 0) errors.push('「作業(スキル)基準」の列が見つかりません')
+  let i = layout.firstRow
   const personCols = [...names.keys()].sort((a, b) => a - b)
   if (personCols.length === 0) warnings.push('氏名の列が見つかりませんでした。スキルだけを取り込みます（氏名の行も含めてコピーすると評価も取り込めます）')
 
@@ -1361,8 +1424,8 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
     const name = lastName
     const workContent = lastContent
     const problems: string[] = []
-    const badCells = new Map<number, string>()
-    let badCount: string | undefined
+    const badCols = new Set<number>()
+    const warnCols = new Set<number>()
     // エラーの場所: 貼り付けた範囲の何行目か + その行の作業工程と基準の書き出し
     const short = (s: string) => (s.length > 18 ? s.slice(0, 18).replace(/\n/g, ' ') + '…' : s.replace(/\n/g, ' '))
     const where = `${line}行目（${name || '作業工程なし'}${criteria ? '／' + short(criteria) : ''}）`
@@ -1370,9 +1433,11 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
       problems.push(msg)
       errors.push(`${where}: ${msg}`)
     }
+    if (!name) badCols.add(cName)
     if (!name) problem('作業工程が空です。結合セルの途中から貼り付けたときは、作業工程の入っている行から選び直してください')
     const freqRaw = squash(cell(cFreq))
     const frequency = (FREQUENCIES as readonly string[]).includes(freqRaw) ? (freqRaw as Frequency) : null
+    if (freqRaw && !frequency) warnCols.add(cFreq)
     if (freqRaw && !frequency) warnings.push(`${line}行目: 頻度「${freqRaw}」は日次・週次・月次・随時ではないので空欄にします`)
     const countRaw = squash(cell(cCount)).replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
     let requiredCount = 0
@@ -1380,7 +1445,7 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
       const n = Number(countRaw)
       if (Number.isInteger(n) && n >= 0) requiredCount = n
       else {
-        badCount = countRaw
+        badCols.add(cCount)
         problem(`適正人数「${countRaw}」は0以上の整数ではありません`)
       }
     }
@@ -1391,12 +1456,20 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
       const lv = LEVEL_CHARS[v]
       const idx = personIndexByCol.get(c)
       if (!lv) {
-        if (idx !== undefined) badCells.set(idx, v)
+        badCols.add(c)
         problem(`「${names.get(c)}」の列の「${v}」はレベル（1〜4）ではありません`)
       } else if (idx !== undefined) levels.set(idx, lv)
     }
+    // 氏名の無い列に値があるのは、列がずれているしるし
+    r.forEach((c, j) => {
+      if (j >= firstPersonCol && !names.has(j) && !BLANK_MARKS.has(c.trim())) warnCols.add(j)
+    })
+    if ([...warnCols].some((c) => c >= firstPersonCol)) {
+      warnings.push(`${line}行目: 氏名の無い列に値があります（取り込みません）。列がずれていないか確かめてください`)
+    }
     const k = key(name, workContent, criteria)
     const dup = seenKeys.get(k)
+    if (name && dup !== undefined && cCriteria >= 0) badCols.add(cCriteria)
     if (name && dup !== undefined) problem(`${dup}行目と同じスキル（作業工程・内容・基準が同じ）です。どちらかの基準の文を変えてください`)
     else if (name) seenKeys.set(k, line)
     const ex = name ? existingByKey.get(k) : undefined
@@ -1410,8 +1483,8 @@ export function parseSkillImport(data: Dataset, orgId: string, text: string): Sk
       levels,
       existing: ex ? { requirement: ex.requirement, skill: ex.skill } : undefined,
       problems,
-      badCells,
-      badCount,
+      badCols,
+      warnCols,
     })
   }
   if (people.some((p) => p.status === 'other')) {

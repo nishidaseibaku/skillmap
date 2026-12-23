@@ -1,6 +1,17 @@
-import { useState } from 'react'
-import { ALL_TAB, orgLabel, parseSkillImport, teamTabs, skillImportAssessments, type Dataset } from './calc'
+import { useMemo, useState } from 'react'
+import {
+  ALL_TAB,
+  orgLabel,
+  parseSkillGrid,
+  parseTsv,
+  skillImportAssessments,
+  teamTabs,
+  trimGrid,
+  unifyLevelMarks,
+  type Dataset,
+} from './calc'
 import { registerSkillImport } from './data'
+import { SkillImportGrid } from './SkillImportGrid'
 import { Dialog, today } from './ui'
 
 const PERSON_LABEL = { team: 'このチーム', other: '別のチーム', new: '新規' } as const
@@ -8,6 +19,7 @@ const PERSON_LABEL = { team: 'このチーム', other: '別のチーム', new: '
 /**
  * Excel で作ったスキルマップを、コピーして貼り付けるだけでこのチームに取り込む。
  * スキル(作業工程・作業内容・基準・頻度・適正人数)、氏名、各マスのレベルを読む。
+ * 貼り付けた表は罫線付きの表で出し、取り込む前にその場で直せる。
  */
 export function SkillImportDialog({
   data,
@@ -24,7 +36,8 @@ export function SkillImportDialog({
   onSaved: (message: string) => void
 }) {
   const org = data.orgs.find((o) => o.id === orgId)
-  const [text, setText] = useState('')
+  // 貼り付けた表(行×列)。画面で直すとここが変わる
+  const [grid, setGrid] = useState<string[][]>([])
   const [assessedOn, setAssessedOn] = useState(today())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
@@ -35,13 +48,23 @@ export function SkillImportDialog({
   )
   const tabName = tabs.find((t) => t.id === tabId)?.name
 
-  const plan = parseSkillImport(data, orgId, text)
-  const adds = skillImportAssessments(data, plan)
+  const plan = useMemo(() => parseSkillGrid(data, orgId, grid), [data, orgId, grid])
+  const adds = useMemo(() => skillImportAssessments(data, plan), [data, plan])
   const newSkills = plan.rows.filter((r) => !r.existing).length
   const errorRows = plan.rows.filter((r) => r.problems.length > 0)
-  // 表に出す行(エラーの行だけに絞れる)
-  const shown = onlyErrors ? errorRows : plan.rows
   const canSave = plan.rows.length > 0 && plan.errors.length === 0 && !!assessedOn && !saving
+
+  /** at のマスから右下へ書き込む。表の右・下にはみ出す分は行・列を増やす */
+  function writeCells(at: { r: number; c: number }, values: string[][]) {
+    setGrid((cur) => {
+      const width = Math.max(cur[0]?.length ?? 0, ...values.map((v) => at.c + v.length))
+      const height = Math.max(cur.length, at.r + values.length)
+      const next = Array.from({ length: height }, (_, r) =>
+        Array.from({ length: width }, (_, c) => values[r - at.r]?.[c - at.c] ?? cur[r]?.[c] ?? ''),
+      )
+      return unifyLevelMarks(next)
+    })
+  }
 
   async function save() {
     if (!canSave) return
@@ -67,18 +90,65 @@ export function SkillImportDialog({
         Excel のスキルマップを、<b>見出しの行（作業工程・作業(スキル)内容・作業(スキル)基準・頻度・適正人数…）と氏名の行から、最後のスキルの行まで</b>
         まとめて選んでコピーし、下の欄に貼り付けてください。結合したセルもそのまま貼り付けて大丈夫です。
       </p>
-      <div className="field">
-        <label htmlFor="import-text">貼り付け</label>
-        <textarea
-          id="import-text"
-          rows={8}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          spellCheck={false}
-          placeholder="ここに Excel からコピーした表を貼り付けます（Ctrl+V）"
-          className="import-text"
-        />
-      </div>
+      {grid.length === 0 ? (
+        <div className="field">
+          <label htmlFor="import-text">貼り付け</label>
+          <textarea
+            id="import-text"
+            rows={8}
+            value=""
+            onChange={(e) => setGrid(unifyLevelMarks(trimGrid(parseTsv(e.target.value))))}
+            spellCheck={false}
+            placeholder="ここに Excel からコピーした表を貼り付けます（Ctrl+V）"
+            className="import-text"
+          />
+          <p className="hint">貼り付けると、Excel のような罫線付きの表になり、その場で直せます。</p>
+        </div>
+      ) : (
+        <section className="import-preview" aria-labelledby="import-preview-title">
+          <div className="import-grid-head">
+            <h3 id="import-preview-title">
+              取り込む内容：スキル {plan.rows.length}件（新規 {newSkills}・更新 {plan.rows.length - newSkills}）、氏名 {plan.people.length}名、評価 {adds.length}件
+            </h3>
+            <button
+              type="button"
+              className="btn"
+              disabled={saving}
+              onClick={() => {
+                setGrid([])
+                setOnlyErrors(false)
+              }}
+            >
+              表を消して貼り直す
+            </button>
+          </div>
+          {errorRows.length > 0 && (
+            <div className="import-error-summary" role="alert">
+              <b>取り込めない行が {errorRows.length}行あります。</b>
+              下の表の<span className="import-bad-sample">赤いマス</span>
+              が原因です（左の「状態」に理由を出しています）。マスを押すと、その場で直せます。
+              <label className="import-only-errors">
+                <input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />
+                エラーの行だけ表示
+              </label>
+            </div>
+          )}
+          {plan.people.length > 0 && (
+            <p className="import-people">
+              {plan.people.map((p) => (
+                <span key={p.name} className="import-person">
+                  {p.name} <span className={`roster-tag import-${p.status}`}>{PERSON_LABEL[p.status]}</span>
+                </span>
+              ))}
+            </p>
+          )}
+          <SkillImportGrid grid={grid} plan={plan} onlyErrors={onlyErrors && errorRows.length > 0} onChange={writeCells} />
+          <p className="hint">
+            マスを押すと直せます（Enter で下、Tab で右へ。Esc で取り消し）。Excel の一部をコピーして、マスに貼り付けることもできます。
+            評価の「0」「－」「空欄」は、OJT をしていないものとして「ー」にそろえています。灰色の列（習得人数など）はアプリが計算するので取り込みません。黄色のマスは、読めない頻度や氏名の無い列の値です（そのままでも取り込めますが、その値は入りません）。
+          </p>
+        </section>
+      )}
       <div className="field">
         <label htmlFor="import-tab">入れるタブ</label>
         <select id="import-tab" value={tabId} onChange={(e) => setTabId(e.target.value)} style={{ width: 'auto' }}>
@@ -103,89 +173,9 @@ export function SkillImportDialog({
         <p className="hint">各マスのレベルは、この日付の評価として登録します（評価者は空欄、根拠は「Excel から取込」）。</p>
       </div>
 
-      {(plan.rows.length > 0 || plan.people.length > 0) && (
-        <section className="import-preview" aria-labelledby="import-preview-title">
-          {errorRows.length > 0 && (
-            <div className="import-error-summary" role="alert">
-              <b>取り込めない行が {errorRows.length}行あります。</b>
-              下の表の<span className="import-bad-sample">赤い行・赤いマス</span>
-              が原因です（左端の「状態」に理由を出しています）。Excel を直してから、もう一度貼り付けてください。
-              <label className="import-only-errors">
-                <input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />
-                エラーの行だけ表示
-              </label>
-            </div>
-          )}
-          <h3 id="import-preview-title">
-            取り込む内容：スキル {plan.rows.length}件（新規 {newSkills}・更新 {plan.rows.length - newSkills}）、氏名 {plan.people.length}名、評価 {adds.length}件
-          </h3>
-          {plan.people.length > 0 && (
-            <p className="import-people">
-              {plan.people.map((p) => (
-                <span key={p.name} className="import-person">
-                  {p.name} <span className={`roster-tag import-${p.status}`}>{PERSON_LABEL[p.status]}</span>
-                </span>
-              ))}
-            </p>
-          )}
-          <div className="table-wrap import-table-wrap">
-            <table className="import-table">
-              <thead>
-                <tr>
-                  <th scope="col">状態</th>
-                  <th scope="col">作業工程</th>
-                  <th scope="col">作業内容</th>
-                  <th scope="col">基準</th>
-                  <th scope="col">頻度</th>
-                  <th scope="col">適正人数</th>
-                  {plan.people.map((p) => (
-                    <th key={p.name} scope="col" className="import-level">
-                      {p.name}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((r) => (
-                  <tr key={r.line} className={r.problems.length ? 'import-error-row' : undefined}>
-                    <td className="import-status">
-                      {r.problems.length ? (
-                        <span className="import-problem">{r.problems.join(' ／ ')}</span>
-                      ) : (
-                        <span className={`roster-tag ${r.existing ? 'import-team' : 'import-new'}`}>{r.existing ? '更新' : '新規'}</span>
-                      )}
-                    </td>
-                    <td>
-                      <small className="muted import-line">{r.line}行目</small>
-                      {r.name || <span className="import-missing">（空欄）</span>}
-                    </td>
-                    <td>{r.workContent}</td>
-                    <td className="import-criteria">{r.criteria}</td>
-                    <td>{r.frequency ?? '—'}</td>
-                    <td className={`num-col${r.badCount !== undefined ? ' import-bad' : ''}`}>{r.badCount ?? r.requiredCount}</td>
-                    {plan.people.map((p, i) => {
-                      const bad = r.badCells.get(i)
-                      return (
-                        <td
-                          key={p.name}
-                          className={`import-level${bad !== undefined ? ' import-bad' : ''}`}
-                          title={bad !== undefined ? `「${bad}」はレベル（1〜4）ではありません` : undefined}
-                        >
-                          {bad ?? r.levels.get(i) ?? '－'}
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
       <p className="hint">
         すでにこのチームにある同じスキル（作業工程・内容・基準が同じ）は新しく作らず、頻度と適正人数を更新し、レベルが変わったマスだけ評価を追加します（評価の履歴は残ります）。
-        「－」と空欄のマスは何も登録しません。コアスキルと CCP/O-PRP は取り込み後にチーム画面でチェックしてください。
+        「ー」のマスは評価なし（未評価）です。すでにアプリに評価がある人のマスが「ー」でも、その評価は消えません。コアスキルと CCP/O-PRP は取り込み後にチーム画面でチェックしてください。
       </p>
       {plan.warnings.map((w) => (
         <p key={w} className="warn-text">
