@@ -11,6 +11,7 @@ import { TextSizePicker } from './TextSizePicker'
 import { PersonRecordDialog } from './PersonRecordDialog'
 import { TeamSkillDialog } from './TeamSkillDialog'
 import { TeamTabsDialog } from './TeamTabsDialog'
+import { MergeDialog } from './MergeDialog'
 import { PersonDialog } from './PersonDialog'
 import { AddOrgDialog } from './AddOrgDialog'
 import { StructureEditDialog } from './StructureEditDialog'
@@ -27,6 +28,8 @@ import type { User } from 'firebase/auth'
 type DialogState =
   | { kind: 'assess'; personId: string; skillId: string }
   | { kind: 'transfer'; personId: string }
+  /** 2人に分かれて登録された同じ人を1人にまとめる(personId の人を残す) */
+  | { kind: 'merge'; personId: string }
   /** 資格・免許。licenseId があればその記録を修正、無ければ新規登録 */
   | { kind: 'license'; personId: string; licenseId?: string }
   /** 研修受講。trainingId があればその記録の期間を修正、無ければ新規登録(courseId で研修を選んだ状態にできる) */
@@ -247,6 +250,7 @@ export default function App({ user }: { user: User }) {
             personId={route.id}
             onEvaluate={(personId, skillId) => setDialog({ kind: 'assess', personId, skillId })}
             onTransfer={(personId) => setDialog({ kind: 'transfer', personId })}
+            onMerge={(personId) => setDialog({ kind: 'merge', personId })}
             onEditPerson={(personId) => setDialog({ kind: 'person', personId })}
             onAddRecord={(recordKind) => setDialog({ kind: recordKind, personId: route.id })}
             onEditTraining={(trainingId) => setDialog({ kind: 'training', personId: route.id, trainingId })}
@@ -262,6 +266,7 @@ export default function App({ user }: { user: User }) {
             onEditSkill={(requirementId) => setDialog({ kind: 'teamSkill', orgId: teamId, requirementId })}
             onManageTabs={() => setDialog({ kind: 'teamTabs', orgId: teamId })}
             onAddPerson={() => setDialog({ kind: 'person', orgId: teamId })}
+            onMerge={(personId) => setDialog({ kind: 'merge', personId })}
             onImportExcel={(tabId) => setDialog({ kind: 'skillImport', orgId: teamId, tabId })}
             onToast={toast}
           />
@@ -281,6 +286,14 @@ export default function App({ user }: { user: User }) {
       )}
       {dialog?.kind === 'transfer' && (
         <TransferDialog
+          data={data}
+          personId={dialog.personId}
+          onClose={() => setDialog(undefined)}
+          onSaved={toast}
+        />
+      )}
+      {dialog?.kind === 'merge' && (
+        <MergeDialog
           data={data}
           personId={dialog.personId}
           onClose={() => setDialog(undefined)}

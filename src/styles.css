@@ -687,6 +687,17 @@ a.dash-rate { margin: -4px -6px; padding: 4px 6px; }
 .import-people { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 8px; font-size: 13px; }
 .roster-tag.import-new { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .roster-tag.import-other { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
+/* 同じ人が2人に分かれて登録されているときの案内と、まとめる画面 */
+.merge-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--warn-soft); border: 1px solid var(--warn); border-radius: var(--radius); padding: 8px 12px; margin: 0 0 12px; }
+.merge-notice span { flex: 1 1 320px; }
+.merge-pair { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 12px; }
+.merge-pair dt { color: var(--muted); }
+.merge-pair dd { margin: 0; }
+.merge-title { font-size: 14px; margin: 0 0 4px; }
+.merge-list { margin: 0 0 12px; padding-left: 20px; }
+.merge-changes { max-height: 240px; overflow: auto; }
+.merge-confirm { margin-top: 12px; }
+.merge-confirm input { width: 18px; height: 18px; accent-color: var(--accent); }
 .warn-text { color: var(--warn); margin: 4px 0 0; font-size: 13px; }
 .import-error-summary { background: var(--alert-soft); border: 1px solid var(--alert); border-radius: var(--radius); padding: 8px 10px; margin: 8px 0; font-size: 13px; }
 .import-bad-sample { color: var(--alert); font-weight: 700; }

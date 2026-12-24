@@ -1,8 +1,11 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   expiryState,
+  currentOrgs,
   orgLabel,
+  orgLabels,
   personView,
+  sameNamePersons,
   trainingStatus,
   type Dataset,
   type PersonSkillRow,
@@ -18,6 +21,7 @@ export function PersonPage({
   personId,
   onEvaluate,
   onTransfer,
+  onMerge,
   onEditPerson,
   onAddRecord,
   onEditTraining,
@@ -28,6 +32,7 @@ export function PersonPage({
   personId: string
   onEvaluate: (personId: string, skillId: string) => void
   onTransfer: (personId: string) => void
+  onMerge: (personId: string) => void
   onEditPerson: (personId: string) => void
   onAddRecord: (kind: 'license' | 'training') => void
   onEditTraining: (trainingId: string) => void
@@ -117,6 +122,22 @@ export function PersonPage({
           </button>
         </div>
       </header>
+
+      {sameNamePersons(data, person.name).length > 1 && (
+        <div className="merge-notice">
+          <span>
+            同じ氏名の人が、ほかにも登録されています（
+            {sameNamePersons(data, person.name)
+              .filter((p) => p.id !== personId)
+              .map((p) => orgLabels(data, currentOrgs(data, p.id)))
+              .join('、')}
+            ）。同じ人なら、記録を残したまま1人にまとめられます。
+          </span>
+          <button type="button" className="btn small" onClick={() => onMerge(personId)}>
+            1人にまとめる
+          </button>
+        </div>
+      )}
 
       <FoldBar />
 

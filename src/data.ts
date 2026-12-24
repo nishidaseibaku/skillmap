@@ -12,6 +12,7 @@ import {
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from './firebase'
 import { activeMembers, currentAssignments, insertAfter, orderMembers, skillImportAssessments, type Dataset, type RosterEntry, type SkillImportPlan } from './calc'
+import type { MergePlan } from './mergePerson'
 import type { Assessment, Certificate, Frequency, Goal, Level, PartnerRank } from './types'
 
 const NAMES = [
@@ -712,6 +713,33 @@ export async function updatePerson(
   input: { empNo: string; name: string; employmentType: string },
 ): Promise<void> {
   await updateDoc(doc(db, 'persons', id), input)
+}
+
+/**
+ * 2人に分かれて登録された同じ人を1人にまとめる(内容は planMerge で決める)。
+ * 評価を先に書き写し、付け替えと other の無効化は最後に1回でまとめて行う。
+ * 途中で失敗しても other は残り、もう一度行えば写し終えた評価は飛ばすので二重にならない。
+ */
+export async function mergePersons(plan: MergePlan, date: string): Promise<void> {
+  for (let i = 0; i < plan.copies.length; i += 400) {
+    const batch = writeBatch(db)
+    for (const a of plan.copies.slice(i, i + 400)) {
+      batch.set(doc(collection(db, 'assessments')), { ...a, serverCreatedAt: serverTimestamp() })
+    }
+    await batch.commit()
+  }
+  const batch = writeBatch(db)
+  const personId = plan.keep.id
+  for (const id of plan.licenseIds) batch.update(doc(db, 'personLicenses', id), { personId })
+  for (const id of plan.trainingIds) batch.update(doc(db, 'trainings', id), { personId })
+  for (const id of plan.assignmentIds) batch.update(doc(db, 'assignments', id), { personId })
+  for (const s of plan.startDates) batch.update(doc(db, 'assignments', s.assignmentId), { startDate: s.startDate })
+  for (const id of plan.endAssignmentIds) batch.update(doc(db, 'assignments', id), { endDate: date })
+  for (const o of plan.memberOrders) batch.update(doc(db, 'orgs', o.orgId), { memberOrder: o.memberOrder })
+  if (Object.keys(plan.personPatch).length > 0) batch.update(doc(db, 'persons', personId), plan.personPatch)
+  batch.update(doc(db, 'persons', plan.other.id), { isActive: false, mergedInto: personId })
+  await batch.commit()
+  await touchOrgs(plan.orgIds)
 }
 
 /** 人を削除する(物理削除せず isActive=false)。現所属(兼務先も)はその日付で終える。まとめて原子的に行う */

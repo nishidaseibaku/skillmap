@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { currentAssignments, currentOrgs, orgLabel, orgLabels, sortedOrgs, type Dataset } from './calc'
+import { currentAssignments, currentOrgs, orgLabel, orgLabels, sameNamePersons, sortedOrgs, type Dataset } from './calc'
 import { endAssignment, touchOrgs, transferPerson } from './data'
 import { Dialog, today } from './ui'
 
@@ -30,6 +30,10 @@ export function TransferDialog({
   const needFrom = mode === 'end' || (mode === 'move' && curs.length > 0)
   const needTo = mode !== 'end'
   const [toOrgId, setToOrgId] = useState('')
+  // 移る先・兼務先に同じ氏名の人がいれば、2人に分かれて登録されている可能性が高い
+  const twin =
+    !!toOrgId &&
+    sameNamePersons(data, person.name).some((p) => p.id !== personId && currentOrgs(data, p.id).some((o) => o.id === toOrgId))
   const [date, setDate] = useState(today())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
@@ -115,6 +119,11 @@ export function TransferDialog({
               ))}
             </select>
             {touched && !toOrgId && <p className="error-text">チームを選んでください</p>}
+            {twin && (
+              <p className="warn-text">
+                このチームには、同じ氏名の人がすでに登録されています。同じ人なら、ここで追加せず、この人の画面の「1人にまとめる」を使ってください。
+              </p>
+            )}
           </div>
         )}
         <div className="field">

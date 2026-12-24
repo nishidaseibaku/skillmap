@@ -13,6 +13,8 @@ export interface Person {
   yearsOfService?: number | null
   /** パートナー区分。研修画面で選ぶ。未設定は null / undefined */
   partnerRank?: PartnerRank | null
+  /** 「1人にまとめる」で消した人だけが持つ、まとめた先の人の ID */
+  mergedInto?: string
 }
 
 export const FREQUENCIES = ['日次', '週次', '隔週', '月次', '年次', '随時'] as const

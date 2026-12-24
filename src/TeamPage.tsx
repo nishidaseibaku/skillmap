@@ -13,6 +13,8 @@ import {
   workContentSpans,
   currentAssessment,
   memberCoreRates,
+  currentOrgs,
+  sameNamePersons,
   rowsForStaff,
   rowsInTab,
   staffKindOf,
@@ -35,6 +37,7 @@ export function TeamPage({
   onEditSkill,
   onManageTabs,
   onAddPerson,
+  onMerge,
   onImportExcel,
   onToast,
 }: {
@@ -46,6 +49,7 @@ export function TeamPage({
   onEditSkill: (requirementId: string) => void
   onManageTabs: () => void
   onAddPerson: () => void
+  onMerge: (personId: string) => void
   /** 開いているタブを渡す(取り込んだスキルをそのタブに入れる初期値) */
   onImportExcel: (tabKey: string) => void
   onToast: (message: string) => void
@@ -69,6 +73,18 @@ export function TeamPage({
   const selectTab = (key: string) => setTabByOrg((m) => ({ ...m, [orgId]: key }))
 
   const members = orderMembers(activeMembers(data.persons, data.assignments, orgId), org?.memberOrder)
+  // 同じ氏名で2人以上登録されている人。残す人の候補は、所属が多い(兼務にした)方
+  const duplicated = [
+    ...new Map(
+      members
+        .map((m) => sameNamePersons(data, m.name))
+        .filter((list) => list.length > 1)
+        .map((list) => {
+          const keep = [...list].sort((a, b) => currentOrgs(data, b.id).length - currentOrgs(data, a.id).length)[0]
+          return [keep.id, { keep, count: list.length }] as const
+        }),
+    ).values(),
+  ]
   // 表の列に出す人。パートの人は「パート」にだけ、それ以外の人は「社員」にだけ出す
   const shownMembers = members.filter((m) => staffKindOf(m) === staffKind)
   // 同じスキル名(作業内容ごとに分けたスキル)は離れていても1か所にまとめて表示する
@@ -266,6 +282,17 @@ export function TeamPage({
           )}
         </div>
       )}
+
+      {duplicated.map(({ keep, count }) => (
+        <div key={keep.id} className="merge-notice">
+          <span>
+            <b>{keep.name}</b> さんが {count}人登録されています。同じ人なら、記録を残したまま1人にまとめられます。
+          </span>
+          <button type="button" className="btn small" onClick={() => onMerge(keep.id)}>
+            1人にまとめる
+          </button>
+        </div>
+      ))}
 
       <div className="team-tabs">
         <div role="tablist" aria-label="スキルの分類">
