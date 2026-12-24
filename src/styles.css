@@ -388,7 +388,7 @@ tr.inactive td { color: var(--muted); }
 .goal-card:hover { border-color: var(--accent); }
 .goal-card .goal-title { font-weight: 700; }
 .goal-card small { color: var(--muted); }
-.goal-label { font-size: 12px; color: var(--muted); margin-bottom: -6px; }
+.goal-label { font-size: 18px; font-weight: 700; line-height: 1.4; }
 .goal-values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .goal-values b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .goal-left { color: var(--muted); }

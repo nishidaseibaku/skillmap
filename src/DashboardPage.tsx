@@ -53,7 +53,7 @@ export function DashboardPage({ data, onSaved }: { data: Dataset; onSaved: (mess
             )
           })}
         </div>
-        <p className="hint">目標を押すと修正・削除できます。進捗率は「現在値 ÷ 目標値」で、目標に届くと 100% になります。</p>
+        <p className="hint">目標を押すと修正・削除できます。目標進捗率は「現在値 ÷ 目標値」で、目標に届くと 100% になります。</p>
       </section>
 
       <section className="dash-overview" aria-labelledby="dash-total-title">
@@ -230,7 +230,7 @@ function GoalCard({ goal, dash, onEdit, compact }: { goal: Goal; dash: Dashboard
       title="押すと修正・削除できます"
     >
       <span className="goal-title">{goal.title}</span>
-      {!compact && <span className="goal-label">進捗率</span>}
+      {!compact && <span className="goal-label">目標進捗率</span>}
       <span className="goal-progress">
         <span className="goal-pct">{pct === undefined ? '—' : `${pct}%`}</span>
         <span className="dash-bar" aria-hidden="true">
