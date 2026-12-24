@@ -10,6 +10,7 @@ import {
   licenseRows,
   licensesByName,
   licensesByPerson,
+  countsInTraining,
   trainingMatrix,
   trainingStatus,
   type Dataset,
@@ -333,7 +334,12 @@ export function TrainingsPage({
   // 凡例の「推奨受講時期」「推奨時期を過ぎて未受講」を押すと、そのマスがある人だけに絞る
   const [alertFilter, setAlertFilter] = useState<'due' | 'overdue' | null>(null)
   const todayIso = today()
-  const matrix = trainingMatrix(data, filter)
+  // 雇用区分がパートの人は、選んだときだけ表示する。表示していても人数・受講率の集計には入れない
+  const [showPart, setShowPart] = useState(false)
+  const matrix = trainingMatrix(data, filter, showPart)
+  const partPeople = trainingMatrix(data, filter)
+    .groups.flatMap((g) => g.rows)
+    .filter((r) => !countsInTraining(r.person))
   const q = query.trim()
   /** その人の行に、推奨受講時期(due)・推奨時期を過ぎて未受講(overdue)のマスがあるか */
   const rowAlerts = (row: (typeof matrix.groups)[number]['rows'][number]) => {
@@ -352,11 +358,14 @@ export function TrainingsPage({
     rows: q ? g.rows.filter((r) => r.person.name.includes(q) || r.person.empNo.includes(q)) : g.rows,
   }))
   const alertCount = (kind: 'due' | 'overdue') =>
-    searched.flatMap((g) => g.rows).filter((r) => rowAlerts(r).has(kind)).length
+    searched.flatMap((g) => g.rows).filter((r) => countsInTraining(r.person) && rowAlerts(r).has(kind)).length
   const groups = searched
     .map((g) => ({ ...g, rows: alertFilter ? g.rows.filter((r) => rowAlerts(r).has(alertFilter)) : g.rows }))
     .filter((g) => g.rows.length > 0)
   const allRows = groups.flatMap((g) => g.rows)
+  const countedRows = allRows.filter((r) => countsInTraining(r.person))
+  const hiddenPartHit =
+    !showPart && !!q && partPeople.some((r) => r.person.name.includes(q) || r.person.empNo.includes(q))
   const colCount = matrix.columns.length + 3
   const toggleAlert = (kind: 'due' | 'overdue') => setAlertFilter((cur) => (cur === kind ? null : kind))
 
@@ -373,6 +382,10 @@ export function TrainingsPage({
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <OrgFilterSelect data={data} value={filter} onChange={setFilter} />
+          <label className="check part-check" title="パートの人は、表示しても人数・受講率の集計には入りません">
+            <input type="checkbox" checked={showPart} onChange={(e) => setShowPart(e.target.checked)} />
+            パートも表示（{partPeople.length}名・集計外）
+          </label>
           <button type="button" className="btn" onClick={onManageCourses}>
             研修を管理
           </button>
@@ -420,6 +433,7 @@ export function TrainingsPage({
             : alertFilter === 'overdue'
               ? '推奨時期を過ぎて未受講のマスがある社員はいません。'
               : '該当する社員はいません。'}
+          {hiddenPartHit && ' パートの人の中に該当者がいます。「パートも表示」にチェックすると出ます。'}
         </p>
       ) : (
         <div className="table-wrap training-matrix">
@@ -436,7 +450,7 @@ export function TrainingsPage({
                   パートナー区分
                 </th>
                 {matrix.columns.map((col) => {
-                  const done = allRows.filter((r) => {
+                  const done = countedRows.filter((r) => {
                     const t = r.cells.get(col.name)
                     return t !== undefined && trainingStatus(t, todayIso) === '修了'
                   }).length
@@ -444,7 +458,7 @@ export function TrainingsPage({
                     <th key={col.name} scope="col" className="tm-col">
                       <span className="tm-col-name">{col.name}</span>
                       <small>
-                        {col.course ? `修了 ${done} / ${allRows.length}` : '削除済みの研修'}
+                        {col.course ? `修了 ${done} / ${countedRows.length}` : '削除済みの研修'}
                       </small>
                     </th>
                   )
@@ -462,7 +476,7 @@ export function TrainingsPage({
                   <tr className="group-head">
                     <th scope="colgroup" colSpan={colCount}>
                       <span className="sticky-label">
-                        {orgLabel(data, g.org)}　<small>{g.rows.length}名</small>
+                        {orgLabel(data, g.org)}　<small>{staffCountLabel(g.rows)}</small>
                       </span>
                     </th>
                   </tr>
@@ -470,6 +484,7 @@ export function TrainingsPage({
                     <tr key={person.id}>
                       <th scope="row" className="sticky-col tm-name">
                         <a href={personHref(person.id)}>{person.name}</a>
+                        {!countsInTraining(person) && <span className="tag">パート</span>}
                       </th>
                       <td className="tm-years">
                         {/* 保存値が変わったら(読み込み完了・他の画面での更新)入力欄を作り直して最新を表示する */}
@@ -539,6 +554,13 @@ export function TrainingsPage({
       )}
     </>
   )
+}
+
+/** 例: 6名（ほかパート 2名）。パートの人は人数に入れない */
+function staffCountLabel(rows: { person: Person }[]): string {
+  const counted = rows.filter((r) => countsInTraining(r.person)).length
+  const part = rows.length - counted
+  return `${counted}名${part ? `（ほかパート ${part}名）` : ''}`
 }
 
 /** 推奨受講時期のある研修(SA・SC・SGA など)の進捗表 */

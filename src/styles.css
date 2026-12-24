@@ -581,6 +581,10 @@ a.dash-rate { margin: -4px -6px; padding: 4px 6px; }
 .team-tabpanel { background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 12px 12px; padding: 12px; }
 .team-tabpanel .table-wrap { margin: 0; }
 
+/* 研修画面: パートも表示 */
+.part-check { min-height: 40px; white-space: nowrap; }
+.part-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
 /* 社員 / パート の切り替え */
 .staff-kind { border: 0; padding: 0; margin: 0 0 10px; display: flex; gap: 18px; }
 .staff-kind label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; }

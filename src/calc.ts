@@ -622,22 +622,32 @@ export function trainingStatus(
   return '修了'
 }
 
+/** 研修の人数・受講率の集計に数える人か。雇用区分がパートの人は数えない */
+export function countsInTraining(person: Pick<Person, 'employmentType'>): boolean {
+  return staffKindOf(person) !== 'パート'
+}
+
 /**
  * 社員×研修のマトリクス。在籍者は研修を1件も受けていなくても行に出す(未受講が分かるように)。
  * 所属ごと(名称順、未所属は最後)にまとめ、所属内は社員番号順。
  * 同じ研修を複数回受けている場合は、開始日が最新の記録をそのセルに使う。
  * 記録と列は研修名で対応させる(記録は登録時点の研修名を持つ)。
+ * includePart が false なら、雇用区分がパートの人を行に出さない
  */
-export function trainingMatrix(data: Dataset, filter: OrgFilter): TrainingMatrix {
+export function trainingMatrix(data: Dataset, filter: OrgFilter, includePart = true): TrainingMatrix {
   const rowByPerson = new Map<string, TrainingMatrixRow>()
-  const groups = personGroups(data, filter).map((g) => ({
-    org: g.org,
-    rows: g.persons.map((person) => {
-      const row: TrainingMatrixRow = { person, cells: new Map() }
-      rowByPerson.set(person.id, row)
-      return row
-    }),
-  }))
+  const groups = personGroups(data, filter)
+    .map((g) => ({
+      org: g.org,
+      rows: g.persons
+        .filter((person) => includePart || countsInTraining(person))
+        .map((person) => {
+          const row: TrainingMatrixRow = { person, cells: new Map() }
+          rowByPerson.set(person.id, row)
+          return row
+        }),
+    }))
+    .filter((g) => g.rows.length > 0)
 
   const names = new Set<string>()
   for (const t of data.trainings) {
@@ -738,13 +748,13 @@ function addMonths(ym: string, n: number): string {
 }
 
 /**
- * 推奨受講時期を設定した研修(SA・SC・SGA など)の進捗表。研修画面の表示対象(所属の絞り込み)の人で数える。
+ * 推奨受講時期を設定した研修(SA・SC・SGA など)の進捗表。研修画面の表示対象(所属の絞り込み)の人で数える(パートの人は表示していても数えない)。
  * 研修の列の並び順と同じ順。推奨受講時期が無い研修は出さない
  */
 export function trainingSummary(data: Dataset, matrix: TrainingMatrix, todayIso: string): TrainingSummary {
   const thisMonth = todayIso.slice(0, 7)
   const months = [thisMonth, addMonths(thisMonth, 1)]
-  const rows = matrix.groups.flatMap((g) => g.rows)
+  const rows = matrix.groups.flatMap((g) => g.rows).filter((r) => countsInTraining(r.person))
   const personIds = new Set(rows.map((r) => r.person.id))
   const columns: TrainingSummaryColumn[] = matrix.columns
     .filter((c) => c.course && (c.course.recommendedFrom != null || c.course.recommendedTo != null))
@@ -976,13 +986,13 @@ export interface TeamDashboardRow {
 const ichininmaeRatio = (persons: Person[]) =>
   ratio(persons.filter((p) => p.partnerRank === '一人前パートナー').length, persons.length)
 
-/** 推奨研修ごとの受講率。matrix のうち include の人だけを数える */
+/** 推奨研修ごとの受講率。matrix のうち include の人だけを数える(パートの人は数えない) */
 function trainingRatios(
   matrix: ReturnType<typeof trainingMatrix>,
   include: (personId: string) => boolean,
   todayIso: string,
 ): { name: string; ratio: Ratio }[] {
-  const people = matrix.groups.flatMap((g) => g.rows).filter((r) => include(r.person.id))
+  const people = matrix.groups.flatMap((g) => g.rows).filter((r) => include(r.person.id) && countsInTraining(r.person))
   return matrix.columns
     .filter((c) => c.course && (c.course.recommendedFrom != null || c.course.recommendedTo != null))
     .map((c) => {

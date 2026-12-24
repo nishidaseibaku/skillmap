@@ -533,6 +533,33 @@ describe('trainingSummary', () => {
   })
 })
 
+describe('研修の集計からパートを外す', () => {
+  const d = () => {
+    const x = base()
+    x.persons[0] = { ...x.persons[0], yearsOfService: 2 }
+    x.persons[1] = { ...x.persons[1], yearsOfService: 2, employmentType: 'パート' }
+    x.trainingCourses = [{ id: 'c1', name: 'SA', isActive: true, createdAt: 1, order: 1, recommendedFrom: 2, recommendedTo: 3 }]
+    x.trainings = [
+      { id: 't1', personId: 'p2', courseId: 'c1', name: 'SA', attendedOn: '2026-12-01', endDate: null, isActive: true, createdAt: 1, certificate: null },
+    ]
+    return x
+  }
+  it('includePart が false なら行に出さない', () => {
+    const ids = (part: boolean) => trainingMatrix(d(), 'all', part).groups.flatMap((g) => g.rows.map((r) => r.person.id))
+    expect(ids(true)).toEqual(['p1', 'p2'])
+    expect(ids(false)).toEqual(['p1'])
+  })
+  it('表示していても、進捗表とダッシュボードの受講率には数えない', () => {
+    const x = d()
+    const s = trainingSummary(x, trainingMatrix(x, 'all', true), '2026-12-24')
+    expect(s.columns.map((c) => [c.monthly, c.target, c.done])).toEqual([[[0, 0], 1, 0]])
+    const dash = dashboard(x, '2026-12-24')
+    expect(dash.total.trainings[0].ratio).toMatchObject({ num: 0, den: 1 })
+    // 人数はパートも含めたまま
+    expect(dash.total.members).toBe(2)
+  })
+})
+
 describe('sameEmpNo', () => {
   it('先頭の0や前後の空白だけが違う番号は同じとみなす', () => {
     expect(sameEmpNo('0001', '00001')).toBe(true)
