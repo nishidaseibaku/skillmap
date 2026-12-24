@@ -7,6 +7,7 @@ import { LicensesPage, TrainingsPage } from './RecordListPages'
 import { AssessmentDialog } from './AssessmentDialog'
 import { PersonPage } from './PersonPage'
 import { TeamPage } from './TeamPage'
+import { TextSizePicker } from './TextSizePicker'
 import { PersonRecordDialog } from './PersonRecordDialog'
 import { TeamSkillDialog } from './TeamSkillDialog'
 import { TeamTabsDialog } from './TeamTabsDialog'
@@ -215,6 +216,7 @@ export default function App({ user }: { user: User }) {
             </a>
           </li>
         </ul>
+        <TextSizePicker />
         <UserBar user={user} />
       </nav>
 

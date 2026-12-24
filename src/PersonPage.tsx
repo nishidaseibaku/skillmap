@@ -449,8 +449,10 @@ function limitRows(body: HTMLElement) {
       box.classList.remove('fold-scroll')
       continue
     }
-    const top = box.getBoundingClientRect().top - box.scrollTop
-    box.style.maxHeight = `${Math.ceil(rows[VISIBLE_ROWS].getBoundingClientRect().top - top)}px`
+    // 文字サイズの切り替え(zoom)で縮んだ見た目の長さを、CSS の長さに戻す
+    const zoom = Number(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) || 1
+    const top = box.getBoundingClientRect().top - box.scrollTop * zoom
+    box.style.maxHeight = `${Math.ceil((rows[VISIBLE_ROWS].getBoundingClientRect().top - top) / zoom)}px`
     box.classList.add('fold-scroll')
   }
 }
