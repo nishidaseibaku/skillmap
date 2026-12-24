@@ -53,6 +53,8 @@ export interface Assignment {
   orgId: string
   startDate: string
   endDate: string | null
+  /** 登録した日時(ミリ秒)。開始日が同じ所属の、先に登録した方を見分けるため。v1.20 より前の所属には無い */
+  createdAt?: number
 }
 
 export interface Skill {

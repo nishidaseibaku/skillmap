@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { currentOrgs, orgLabels, sameNamePersons, type Dataset } from './calc'
+import { currentOrgs, orgLabels, teamTwins, type Dataset } from './calc'
 import { mergePersons } from './data'
 import { planMerge } from './mergePerson'
 import { Dialog, today } from './ui'
@@ -20,7 +20,7 @@ export function MergeDialog({
   onSaved: (message: string) => void
 }) {
   const keep = data.persons.find((p) => p.id === personId)
-  const others = keep ? sameNamePersons(data, keep.name).filter((p) => p.id !== keep.id) : []
+  const others = keep ? teamTwins(data, keep) : []
   const [otherId, setOtherId] = useState(others[0]?.id ?? '')
   const [confirmed, setConfirmed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -51,7 +51,7 @@ export function MergeDialog({
     <Dialog title="1人にまとめる" onClose={onClose} wide>
       {!keep || !plan ? (
         // 保存が終わって一覧から消えた直後か、同じ氏名の人がいないとき
-        <p className="empty">{saving ? 'まとめています…' : '同じ氏名の人はいません。'}</p>
+        <p className="empty">{saving ? 'まとめています…' : '同じチームに、同じ氏名の人はいません。'}</p>
       ) : (
         <>
           <p className="hint">

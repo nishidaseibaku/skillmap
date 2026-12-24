@@ -139,6 +139,7 @@ export async function transferPerson(args: {
     orgId: args.toOrgId,
     startDate: args.date,
     endDate: null,
+    createdAt: Date.now(),
   })
   await batch.commit()
 }
@@ -479,6 +480,7 @@ export async function addPersonToTeam(args: {
     orgId: args.orgId,
     startDate: args.startDate,
     endDate: null,
+    createdAt: Date.now(),
   })
   await batch.commit()
 }
@@ -529,7 +531,7 @@ export async function registerRoster(
     } else {
       result.joined++
     }
-    batch.set(doc(collection(db, 'assignments')), { personId, orgId: e.org.id, startDate: date, endDate: null })
+    batch.set(doc(collection(db, 'assignments')), { personId, orgId: e.org.id, startDate: date, endDate: null, createdAt: Date.now() })
     ops++
     touched.push(e.org.id)
     await flushIfFull()
@@ -570,14 +572,14 @@ export async function registerSkillImport(
   for (const [i, p] of plan.people.entries()) {
     if (p.person) {
       if (p.status === 'team') continue
-      batch.set(doc(collection(db, 'assignments')), { personId: p.person.id, orgId, startDate: assessedOn, endDate: null })
+      batch.set(doc(collection(db, 'assignments')), { personId: p.person.id, orgId, startDate: assessedOn, endDate: null, createdAt: Date.now() })
       result.joined++
       await step()
       continue
     }
     const ref = doc(collection(db, 'persons'))
     batch.set(ref, { empNo: '', name: p.name, employmentType: '', isActive: true })
-    batch.set(doc(collection(db, 'assignments')), { personId: ref.id, orgId, startDate: assessedOn, endDate: null })
+    batch.set(doc(collection(db, 'assignments')), { personId: ref.id, orgId, startDate: assessedOn, endDate: null, createdAt: Date.now() })
     personIds[i] = ref.id
     result.newPeople++
     await step(2)

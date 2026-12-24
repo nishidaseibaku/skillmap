@@ -1,11 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   expiryState,
-  currentOrgs,
   orgLabel,
-  orgLabels,
   personView,
-  sameNamePersons,
+  teamTwins,
   trainingStatus,
   type Dataset,
   type PersonSkillRow,
@@ -123,15 +121,10 @@ export function PersonPage({
         </div>
       </header>
 
-      {sameNamePersons(data, person.name).length > 1 && (
+      {teamTwins(data, person).length > 0 && (
         <div className="merge-notice">
           <span>
-            同じ氏名の人が、ほかにも登録されています（
-            {sameNamePersons(data, person.name)
-              .filter((p) => p.id !== personId)
-              .map((p) => orgLabels(data, currentOrgs(data, p.id)))
-              .join('、')}
-            ）。同じ人なら、記録を残したまま1人にまとめられます。
+            同じチームに、同じ氏名の人がほかにも登録されています。同じ人なら、記録を残したまま1人にまとめられます。
           </span>
           <button type="button" className="btn small" onClick={() => onMerge(personId)}>
             1人にまとめる

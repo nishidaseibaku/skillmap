@@ -62,7 +62,10 @@ export function currentAssessment(
 export function currentAssignments(assignments: Assignment[], personId: string): Assignment[] {
   return assignments
     .filter((a) => a.personId === personId && a.endDate === null)
-    .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.id.localeCompare(b.id))
+    .sort(
+      (a, b) =>
+        a.startDate.localeCompare(b.startDate) || (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.id.localeCompare(b.id),
+    )
 }
 
 /** 主な所属 */
@@ -80,6 +83,14 @@ export function currentOrgs(data: Pick<Dataset, 'assignments' | 'orgs'>, personI
 /** 所属の表示。兼務は「・」でつなぐ */
 export function orgLabels(data: Dataset, orgs: Org[]): string {
   return orgs.length ? orgs.map((o) => orgLabel(data, o)).join('・') : orgLabel(data, undefined)
+}
+
+/** 同じチームに、同じ氏名で登録されている人(本人を含まない)。別のチームにいる同じ氏名の人は含まない */
+export function teamTwins(data: Dataset, person: Person): Person[] {
+  const mine = new Set(currentAssignments(data.assignments, person.id).map((a) => a.orgId))
+  return sameNamePersons(data, person.name).filter(
+    (p) => p.id !== person.id && currentAssignments(data.assignments, p.id).some((a) => mine.has(a.orgId)),
+  )
 }
 
 /** 氏名が同じ在籍者(空白の有無は無視する) */
@@ -632,11 +643,12 @@ export function countsInTraining(person: Pick<Person, 'employmentType'>): boolea
  * 所属ごと(名称順、未所属は最後)にまとめ、所属内は社員番号順。
  * 同じ研修を複数回受けている場合は、開始日が最新の記録をそのセルに使う。
  * 記録と列は研修名で対応させる(記録は登録時点の研修名を持つ)。
+ * 兼務の人は最初に所属したチームにだけ出す(あとから兼務したチームで絞り込んでも出さない)。
  * includePart が false なら、雇用区分がパートの人を行に出さない
  */
 export function trainingMatrix(data: Dataset, filter: OrgFilter, includePart = true): TrainingMatrix {
   const rowByPerson = new Map<string, TrainingMatrixRow>()
-  const groups = personGroups(data, filter)
+  const groups = personGroups(data, filter, true)
     .map((g) => ({
       org: g.org,
       rows: g.persons
@@ -935,14 +947,18 @@ export function licensesByName(data: Dataset, filter: OrgFilter, todayIso: strin
     }))
 }
 
-/** 在籍者を現所属でまとめる。所属は名称順(未所属は最後)、所属内は社員番号順 */
-function personGroups(data: Dataset, filter: OrgFilter): { org?: Org; persons: Person[] }[] {
+/**
+ * 在籍者を現所属でまとめる。所属は名称順(未所属は最後)、所属内は社員番号順。
+ * primaryOnly なら、チームで絞り込んだときも兼務の人は主な所属(最初に所属したチーム)にだけ出す
+ */
+function personGroups(data: Dataset, filter: OrgFilter, primaryOnly = false): { org?: Org; persons: Person[] }[] {
   const orgById = new Map(data.orgs.map((o) => [o.id, o]))
   const byOrg = new Map<string | undefined, Person[]>()
   for (const person of data.persons) {
     if (!person.isActive) continue
     const orgId = listedOrgId(data, person.id, filter)
     if (orgId === null) continue
+    if (primaryOnly && orgId !== currentAssignment(data.assignments, person.id)?.orgId) continue
     const list = byOrg.get(orgId) ?? []
     list.push(person)
     byOrg.set(orgId, list)

@@ -14,7 +14,7 @@ import {
   currentAssessment,
   memberCoreRates,
   currentOrgs,
-  sameNamePersons,
+  teamTwins,
   rowsForStaff,
   rowsInTab,
   staffKindOf,
@@ -73,14 +73,14 @@ export function TeamPage({
   const selectTab = (key: string) => setTabByOrg((m) => ({ ...m, [orgId]: key }))
 
   const members = orderMembers(activeMembers(data.persons, data.assignments, orgId), org?.memberOrder)
-  // 同じ氏名で2人以上登録されている人。残す人の候補は、所属が多い(兼務にした)方
+  // このチームに同じ氏名で2人以上登録されている人(別のチームにいる同じ氏名の人は対象外)。残す人の候補は、所属が多い(兼務にした)方
   const duplicated = [
     ...new Map(
       members
-        .map((m) => sameNamePersons(data, m.name))
+        .map((m) => [m, ...teamTwins(data, m).filter((p) => members.some((x) => x.id === p.id))])
         .filter((list) => list.length > 1)
         .map((list) => {
-          const keep = [...list].sort((a, b) => currentOrgs(data, b.id).length - currentOrgs(data, a.id).length)[0]
+          const keep = [...list].sort((a, b) => currentOrgs(data, b.id).length - currentOrgs(data, a.id).length || a.id.localeCompare(b.id))[0]
           return [keep.id, { keep, count: list.length }] as const
         }),
     ).values(),
@@ -286,7 +286,7 @@ export function TeamPage({
       {duplicated.map(({ keep, count }) => (
         <div key={keep.id} className="merge-notice">
           <span>
-            <b>{keep.name}</b> さんが {count}人登録されています。同じ人なら、記録を残したまま1人にまとめられます。
+            <b>{keep.name}</b> さんがこのチームに {count}人登録されています。同じ人なら、記録を残したまま1人にまとめられます。
           </span>
           <button type="button" className="btn small" onClick={() => onMerge(keep.id)}>
             1人にまとめる

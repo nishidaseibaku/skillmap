@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, rowsForStaff, staffKindOf, currentOrgs, orderMembers, parseSkillGrid, trimGrid, unifyLevelMarks, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
+import { ALL_TAB, trainingSummary, trainingCellAlert, inRecommendedPeriod, skillHolders, skillAssessors, memberCoreRates, clusterByName, groupRowsByTab, moveSkillRow, skillNameSpans, workContentSpans, orgLabel, orgsByDepartment, sameEmpNo, activeMembers, currentAssessment, rowsInTab, teamTabs, expiryState, licenseRows, licensesByName, licenseNameOptions, skillTeams, dashboard, rowsForStaff, teamTwins, staffKindOf, currentOrgs, orderMembers, parseSkillGrid, trimGrid, unifyLevelMarks, moveBlock, insertAfter, parseTsv, parseSkillImport, skillImportAssessments, parseRoster, goalProgress, activeGoals, unlistedLicenseNames, sortedLicenseTypes, licensesByPerson, teamStats, moveId, personView, teamSkillRows, trainingMatrix, trainingStatus, type Dataset } from './calc'
 import type { Assessment, Goal, PersonLicense, Training } from './types'
 
 let seq = 0
@@ -784,11 +784,25 @@ describe('兼務(2つ以上のチームに所属)', () => {
       ['o2', [['s1', true]]],
     ])
   })
-  it('研修の一覧は、全体では1回だけ、チームで絞ればそのチームに出す', () => {
+  it('研修の一覧は、最初に所属したチームにだけ出す(あとから兼務したチームには出さない)', () => {
     const d = dual()
     const ids = (f: string) => trainingMatrix(d, f).groups.flatMap((g) => g.rows.map((r) => [g.org?.id, r.person.id]))
     expect(ids('all').filter(([, p]) => p === 'p1')).toEqual([['o1', 'p1']])
-    expect(ids('o2')).toEqual([['o2', 'p1']])
+    expect(ids('o1')).toContainEqual(['o1', 'p1'])
+    expect(ids('o2')).toEqual([])
+  })
+  it('開始日が同じなら、先に登録した方を最初の所属とする', () => {
+    const d = dual()
+    d.assignments = d.assignments.map((a) => (a.id === 'g9' ? { ...a, id: 'a0', startDate: '2026-04-01', createdAt: 5 } : a))
+    expect(currentOrgs(d, 'p1').map((o) => o.id)).toEqual(['o1', 'o2'])
+  })
+  it('同じ氏名の人は、同じチームにいるときだけ統合の対象にする', () => {
+    const d = base()
+    d.persons.push({ id: 'p9', empNo: '', name: 'A', employmentType: '正社員', isActive: true })
+    d.assignments.push({ id: 'h1', personId: 'p9', orgId: 'o2', startDate: '2026-05-01', endDate: null })
+    expect(teamTwins(d, d.persons[0])).toEqual([])
+    d.assignments.push({ id: 'h2', personId: 'p1', orgId: 'o2', startDate: '2026-06-01', endDate: null })
+    expect(teamTwins(d, d.persons[0]).map((p) => p.id)).toEqual(['p9'])
   })
   it('ダッシュボードの合計は1人として数える', () => {
     const one = dashboard(base(), '2026-12-23')
