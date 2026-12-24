@@ -622,7 +622,7 @@ export function trainingStatus(
   return '修了'
 }
 
-/** 研修の人数・受講率の集計に数える人か。雇用区分がパートの人は数えない */
+/** 研修の人数・受講率と一人前比率の集計に数える人か。雇用区分がパートの人は数えない */
 export function countsInTraining(person: Pick<Person, 'employmentType'>): boolean {
   return staffKindOf(person) !== 'パート'
 }
@@ -972,7 +972,7 @@ export interface TeamDashboardRow {
   org: Org
   /** 在籍メンバー数 */
   members: number
-  /** 一人前比率: パートナー区分が「一人前パートナー」の人 / 在籍メンバー */
+  /** 一人前比率: パートナー区分が「一人前パートナー」の人 / 在籍メンバー(どちらもパートを除く) */
   ichininmae: Ratio
   /** チームのコア習得率: 適正人数を満たしているコアスキル / コアスキル(チーム画面の「コアスキル充足率」と同じ) */
   core: Ratio
@@ -983,8 +983,11 @@ export interface TeamDashboardRow {
   trainings: { name: string; ratio: Ratio }[]
 }
 
-const ichininmaeRatio = (persons: Person[]) =>
-  ratio(persons.filter((p) => p.partnerRank === '一人前パートナー').length, persons.length)
+/** 一人前比率。パートの人は分子にも分母にも入れない */
+const ichininmaeRatio = (persons: Person[]) => {
+  const counted = persons.filter(countsInTraining)
+  return ratio(counted.filter((p) => p.partnerRank === '一人前パートナー').length, counted.length)
+}
 
 /** 推奨研修ごとの受講率。matrix のうち include の人だけを数える(パートの人は数えない) */
 function trainingRatios(

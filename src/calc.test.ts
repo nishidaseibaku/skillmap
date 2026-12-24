@@ -555,6 +555,11 @@ describe('研修の集計からパートを外す', () => {
     expect(s.columns.map((c) => [c.monthly, c.target, c.done])).toEqual([[[0, 0], 1, 0]])
     const dash = dashboard(x, '2026-12-24')
     expect(dash.total.trainings[0].ratio).toMatchObject({ num: 0, den: 1 })
+    // 一人前比率もパートを除く
+    x.persons[1].partnerRank = '一人前パートナー'
+    const after = dashboard(x, '2026-12-24')
+    expect(after.total.ichininmae).toMatchObject({ num: 0, den: 1 })
+    expect(after.groups.flatMap((g) => g.rows).find((r) => r.org.id === 'o1')?.ichininmae).toMatchObject({ num: 0, den: 1 })
     // 人数はパートも含めたまま
     expect(dash.total.members).toBe(2)
   })
