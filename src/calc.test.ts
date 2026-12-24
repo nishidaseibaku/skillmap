@@ -704,7 +704,7 @@ describe('goalProgress', () => {
     const dash = dashboard(d, '2026-12-17')
     expect(goalProgress(goal({ current: 4 }), dash)).toEqual({ current: 4, unit: '名', rate: 0.4 })
     expect(goalProgress(goal({}), dash).rate).toBeUndefined()
-    // o1 のコア習得率は 100%、目標 80% → 進捗度 125%
+    // o1 のコア習得率は 100%、目標 80% → 進捗率 125%
     expect(goalProgress(goal({ orgId: 'o1', metric: 'core', target: 80 }), dash)).toEqual({ current: 100, unit: '%', rate: 1.25 })
     // 全体の適正人数を満たす項目 1/2 = 50%、目標 100%
     expect(goalProgress(goal({ metric: 'items', target: 100 }), dash).rate).toBe(0.5)

@@ -7,8 +7,8 @@ import { today } from './ui'
 
 /**
  * ダッシュボード。全チームの主な指標を1つの表で比べる。
- * 一番上に人財育成の目標(全体の KGI・KPI)の進捗度、その下に全体の数字(全チームの合計)。
- * チームごとの表の右端に、そのチームの KPI の進捗度。
+ * 一番上に人財育成の目標(全体の KGI・KPI)の進捗率、その下に全体の数字(全チームの合計)。
+ * チームごとの表の右端に、そのチームの KPI の進捗率。
  */
 export function DashboardPage({ data, onSaved }: { data: Dataset; onSaved: (message: string) => void }) {
   const dash = dashboard(data, today())
@@ -30,7 +30,7 @@ export function DashboardPage({ data, onSaved }: { data: Dataset; onSaved: (mess
       <section className="dash-kgi" aria-labelledby="dash-kgi-title">
         <div className="dash-kgi-head">
           <h2 id="dash-kgi-title" className="stats-group-title">
-            全体の進捗度（KGI／KPI）
+            全体の進捗率（KGI／KPI）
           </h2>
           <button type="button" className="btn small primary" onClick={() => setEditing({ orgId: null })}>
             ＋ KGI・KPI を登録
@@ -53,7 +53,7 @@ export function DashboardPage({ data, onSaved }: { data: Dataset; onSaved: (mess
             )
           })}
         </div>
-        <p className="hint">目標を押すと修正・削除できます。進捗度は「現在値 ÷ 目標値」です。</p>
+        <p className="hint">目標を押すと修正・削除できます。進捗率は「現在値 ÷ 目標値」で、目標に届くと 100% になります。</p>
       </section>
 
       <section className="dash-overview" aria-labelledby="dash-total-title">
@@ -100,7 +100,7 @@ export function DashboardPage({ data, onSaved }: { data: Dataset; onSaved: (mess
                       <small>受講率</small>
                     </th>
                   ))}
-                  <th scope="col">KPI進捗度</th>
+                  <th scope="col">KPI進捗率</th>
                 </tr>
               </thead>
               <tbody>
@@ -218,7 +218,9 @@ function RateCell({ ratio, detail, empty = '—', href }: { ratio: Ratio; detail
 /** 目標1つ分。押すと修正のポップアップを開く */
 function GoalCard({ goal, dash, onEdit, compact }: { goal: Goal; dash: Dashboard; onEdit: () => void; compact?: boolean }) {
   const p = goalProgress(goal, dash)
-  const pct = p.rate === undefined ? undefined : Math.round(p.rate * 100)
+  // 四捨五入で、達成前に 100% と出ないようにする
+  const pct = p.rate === undefined ? undefined : p.rate < 1 ? Math.min(Math.round(p.rate * 100), 99) : Math.round(p.rate * 100)
+  const left = p.current === undefined ? undefined : Math.round((goal.target - p.current) * 10) / 10
   const fmt = (n: number) => `${n}${p.unit}`
   return (
     <button
@@ -228,17 +230,40 @@ function GoalCard({ goal, dash, onEdit, compact }: { goal: Goal; dash: Dashboard
       title="押すと修正・削除できます"
     >
       <span className="goal-title">{goal.title}</span>
+      {!compact && <span className="goal-label">進捗率</span>}
       <span className="goal-progress">
         <span className="goal-pct">{pct === undefined ? '—' : `${pct}%`}</span>
         <span className="dash-bar" aria-hidden="true">
           <span style={{ width: `${Math.min(pct ?? 0, 100)}%` }} />
         </span>
       </span>
-      <small>
-        {p.current === undefined ? '現在値なし' : `現在 ${fmt(p.current)}`} / 目標 {fmt(goal.target)}
-        {!compact && `（${goalMetricLabel(goal.metric)}）`}
-        {goal.dueDate && `・期限 ${goal.dueDate.replace(/-/g, '/')}`}
-      </small>
+      {compact ? (
+        <small>
+          {p.current === undefined ? '現在値なし' : `現在 ${fmt(p.current)}`} / 目標 {fmt(goal.target)}
+          {goal.dueDate && `・期限 ${goal.dueDate.replace(/-/g, '/')}`}
+        </small>
+      ) : (
+        <>
+          <span className="goal-values">
+            <span>
+              現在 <b>{p.current === undefined ? 'なし' : fmt(p.current)}</b>
+            </span>
+            <span aria-hidden="true">→</span>
+            <span>
+              目標 <b>{fmt(goal.target)}</b>
+            </span>
+            {left !== undefined && (
+              <span className="goal-left">
+                {left > 0 ? `あと ${left}${p.unit === '%' ? 'ポイント' : p.unit}` : '✓ 達成'}
+              </span>
+            )}
+          </span>
+          <small>
+            {goalMetricLabel(goal.metric)}
+            {goal.dueDate && `・期限 ${goal.dueDate.replace(/-/g, '/')}`}
+          </small>
+        </>
+      )}
     </button>
   )
 }

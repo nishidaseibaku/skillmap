@@ -1110,11 +1110,11 @@ export interface GoalProgress {
   /** 現在値。分からないときは undefined */
   current?: number
   unit: string
-  /** 進捗度(現在値 / 目標値)。100% を超えることもある */
+  /** 進捗率(現在値 / 目標値)。100% を超えることもある */
   rate?: number
 }
 
-/** 目標の現在値と進捗度。全体の目標は全チームの合計、チームの KPI はそのチームの数字で測る */
+/** 目標の現在値と進捗率。全体の目標は全チームの合計、チームの KPI はそのチームの数字で測る */
 export function goalProgress(goal: Goal, dash: Dashboard): GoalProgress {
   let current: number | undefined
   let unit = goal.unit

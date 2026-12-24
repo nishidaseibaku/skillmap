@@ -381,13 +381,18 @@ tr.inactive td { color: var(--muted); }
 .dash-overview, .dash-kgi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
 .dash-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .dash-tile { background: var(--bg); }
-.dash-kgi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.dash-kgi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
 .dash-kgi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dash-kgi-col { display: flex; flex-direction: column; gap: 6px; }
 .goal-card { display: flex; flex-direction: column; gap: 4px; text-align: left; width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font: inherit; color: inherit; }
 .goal-card:hover { border-color: var(--accent); }
 .goal-card .goal-title { font-weight: 700; }
 .goal-card small { color: var(--muted); }
+.goal-label { font-size: 12px; color: var(--muted); margin-bottom: -6px; }
+.goal-values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.goal-values b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.goal-left { color: var(--muted); }
+.goal-card.done .goal-left { color: var(--ok); font-weight: 700; }
 .goal-progress { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
 .goal-pct { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 56px; }
 .goal-card.compact { padding: 6px 8px; min-width: 180px; }
