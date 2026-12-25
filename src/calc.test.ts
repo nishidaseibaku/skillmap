@@ -533,11 +533,11 @@ describe('trainingSummary', () => {
   })
 })
 
-describe('研修の集計からパートを外す', () => {
+describe.each(['パート', '派遣'])('研修の集計から%sを外す', (employmentType) => {
   const d = () => {
     const x = base()
     x.persons[0] = { ...x.persons[0], yearsOfService: 2 }
-    x.persons[1] = { ...x.persons[1], yearsOfService: 2, employmentType: 'パート' }
+    x.persons[1] = { ...x.persons[1], yearsOfService: 2, employmentType }
     x.trainingCourses = [{ id: 'c1', name: 'SA', isActive: true, createdAt: 1, order: 1, recommendedFrom: 2, recommendedTo: 3 }]
     x.trainings = [
       { id: 't1', personId: 'p2', courseId: 'c1', name: 'SA', attendedOn: '2026-12-01', endDate: null, isActive: true, createdAt: 1, certificate: null },
@@ -555,12 +555,12 @@ describe('研修の集計からパートを外す', () => {
     expect(s.columns.map((c) => [c.monthly, c.target, c.done])).toEqual([[[0, 0], 1, 0]])
     const dash = dashboard(x, '2026-12-24')
     expect(dash.total.trainings[0].ratio).toMatchObject({ num: 0, den: 1 })
-    // 一人前比率もパートを除く
+    // 一人前比率からも除く
     x.persons[1].partnerRank = '一人前パートナー'
     const after = dashboard(x, '2026-12-24')
     expect(after.total.ichininmae).toMatchObject({ num: 0, den: 1 })
     expect(after.groups.flatMap((g) => g.rows).find((r) => r.org.id === 'o1')?.ichininmae).toMatchObject({ num: 0, den: 1 })
-    // 人数はパートも含めたまま
+    // 人数には含めたまま
     expect(dash.total.members).toBe(2)
   })
 })
@@ -827,16 +827,16 @@ describe('兼務(2つ以上のチームに所属)', () => {
   })
 })
 
-describe('社員・パートの切り替え', () => {
-  it('雇用区分がパートの人だけをパートに、派遣や未入力の人は社員に出す', () => {
-    expect(['正社員', 'パート', '派遣', ''].map((employmentType) => staffKindOf({ employmentType }))).toEqual(['社員', 'パート', '社員', '社員'])
+describe('正社員／パート・派遣の切り替え', () => {
+  it('雇用区分がパートと派遣の人をパート・派遣に、それ以外(未入力を含む)は正社員に出す', () => {
+    expect(['正社員', 'パート', '派遣', ''].map((employmentType) => staffKindOf({ employmentType }))).toEqual(['正社員', 'パート・派遣', 'パート・派遣', '正社員'])
   })
-  it('アシスタント対象のスキルはパートにも出し、社員には全部出す', () => {
+  it('アシスタント対象のスキルはパート・派遣にも出し、正社員には全部出す', () => {
     const d = base()
     d.skills[1].assistant = true
     const rows = teamSkillRows(d, 'o1')
-    expect(rowsForStaff(rows, 'パート').map((r) => r.skill.id)).toEqual(['s2'])
-    expect(rowsForStaff(rows, '社員')).toHaveLength(2)
+    expect(rowsForStaff(rows, 'パート・派遣').map((r) => r.skill.id)).toEqual(['s2'])
+    expect(rowsForStaff(rows, '正社員')).toHaveLength(2)
   })
 })
 

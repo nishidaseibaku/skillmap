@@ -483,16 +483,16 @@ export function rowsInTab(rows: TeamSkillRow[], tabKey: string): TeamSkillRow[] 
 }
 
 /** チーム画面の表の切り替え */
-export type StaffKind = '社員' | 'パート'
+export type StaffKind = '正社員' | 'パート・派遣'
 
-/** 「社員」「パート」のどちらに出す人か。雇用区分がパートの人だけがパートで、それ以外(派遣・未入力を含む)は社員 */
+/** 「正社員」「パート・派遣」のどちらに出す人か。雇用区分がパートか派遣の人だけがパート・派遣で、それ以外(未入力を含む)は正社員 */
 export function staffKindOf(person: Pick<Person, 'employmentType'>): StaffKind {
-  return person.employmentType.trim() === 'パート' ? 'パート' : '社員'
+  return ['パート', '派遣'].includes(person.employmentType.trim()) ? 'パート・派遣' : '正社員'
 }
 
-/** 切り替えに合わせて出すスキル。社員は全部、パートはアシスタント対象(○)だけ */
+/** 切り替えに合わせて出すスキル。正社員は全部、パート・派遣はアシスタント対象(○)だけ */
 export function rowsForStaff(rows: TeamSkillRow[], kind: StaffKind): TeamSkillRow[] {
-  return kind === 'パート' ? rows.filter((r) => r.skill.assistant) : rows
+  return kind === 'パート・派遣' ? rows.filter((r) => r.skill.assistant) : rows
 }
 
 /**
@@ -633,9 +633,9 @@ export function trainingStatus(
   return '修了'
 }
 
-/** 研修の人数・受講率と一人前比率の集計に数える人か。雇用区分がパートの人は数えない */
+/** 研修の人数・受講率と一人前比率の集計に数える人か。雇用区分がパート・派遣の人は数えない */
 export function countsInTraining(person: Pick<Person, 'employmentType'>): boolean {
-  return staffKindOf(person) !== 'パート'
+  return staffKindOf(person) !== 'パート・派遣'
 }
 
 /**
@@ -644,7 +644,7 @@ export function countsInTraining(person: Pick<Person, 'employmentType'>): boolea
  * 同じ研修を複数回受けている場合は、開始日が最新の記録をそのセルに使う。
  * 記録と列は研修名で対応させる(記録は登録時点の研修名を持つ)。
  * 兼務の人は最初に所属したチームにだけ出す(あとから兼務したチームで絞り込んでも出さない)。
- * includePart が false なら、雇用区分がパートの人を行に出さない
+ * includePart が false なら、雇用区分がパート・派遣の人を行に出さない
  */
 export function trainingMatrix(data: Dataset, filter: OrgFilter, includePart = true): TrainingMatrix {
   const rowByPerson = new Map<string, TrainingMatrixRow>()
@@ -760,7 +760,7 @@ function addMonths(ym: string, n: number): string {
 }
 
 /**
- * 推奨受講時期を設定した研修(SA・SC・SGA など)の進捗表。研修画面の表示対象(所属の絞り込み)の人で数える(パートの人は表示していても数えない)。
+ * 推奨受講時期を設定した研修(SA・SC・SGA など)の進捗表。研修画面の表示対象(所属の絞り込み)の人で数える(パート・派遣の人は表示していても数えない)。
  * 研修の列の並び順と同じ順。推奨受講時期が無い研修は出さない
  */
 export function trainingSummary(data: Dataset, matrix: TrainingMatrix, todayIso: string): TrainingSummary {
@@ -999,13 +999,13 @@ export interface TeamDashboardRow {
   trainings: { name: string; ratio: Ratio }[]
 }
 
-/** 一人前比率。パートの人は分子にも分母にも入れない */
+/** 一人前比率。パート・派遣の人は分子にも分母にも入れない */
 const ichininmaeRatio = (persons: Person[]) => {
   const counted = persons.filter(countsInTraining)
   return ratio(counted.filter((p) => p.partnerRank === '一人前パートナー').length, counted.length)
 }
 
-/** 推奨研修ごとの受講率。matrix のうち include の人だけを数える(パートの人は数えない) */
+/** 推奨研修ごとの受講率。matrix のうち include の人だけを数える(パート・派遣の人は数えない) */
 function trainingRatios(
   matrix: ReturnType<typeof trainingMatrix>,
   include: (personId: string) => boolean,

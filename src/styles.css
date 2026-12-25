@@ -602,11 +602,11 @@ a.dash-rate { margin: -4px -6px; padding: 4px 6px; }
 .text-size button:hover { background: var(--accent-soft); }
 .text-size button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 
-/* 研修画面: パートも表示 */
+/* 研修画面: パート・派遣も表示 */
 .part-check { min-height: 40px; white-space: nowrap; }
 .part-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 
-/* 社員 / パート の切り替え */
+/* 正社員 / パート・派遣 の切り替え */
 .staff-kind { border: 0; padding: 0; margin: 0 0 10px; display: flex; gap: 18px; }
 .staff-kind label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; }
 .staff-kind input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }

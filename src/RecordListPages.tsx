@@ -334,7 +334,7 @@ export function TrainingsPage({
   // 凡例の「推奨受講時期」「推奨時期を過ぎて未受講」を押すと、そのマスがある人だけに絞る
   const [alertFilter, setAlertFilter] = useState<'due' | 'overdue' | null>(null)
   const todayIso = today()
-  // 雇用区分がパートの人は、選んだときだけ表示する。表示していても人数・受講率の集計には入れない
+  // 雇用区分がパート・派遣の人は、選んだときだけ表示する。表示していても人数・受講率の集計には入れない
   const [showPart, setShowPart] = useState(false)
   const matrix = trainingMatrix(data, filter, showPart)
   const partPeople = trainingMatrix(data, filter)
@@ -382,9 +382,9 @@ export function TrainingsPage({
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <OrgFilterSelect data={data} value={filter} onChange={setFilter} />
-          <label className="check part-check" title="パートの人は、表示しても人数・受講率の集計には入りません">
+          <label className="check part-check" title="パート・派遣の人は、表示しても人数・受講率の集計には入りません">
             <input type="checkbox" checked={showPart} onChange={(e) => setShowPart(e.target.checked)} />
-            パートも表示（{partPeople.length}名・集計外）
+            パート・派遣も表示（{partPeople.length}名・集計外）
           </label>
           <button type="button" className="btn" onClick={onManageCourses}>
             研修を管理
@@ -433,7 +433,7 @@ export function TrainingsPage({
             : alertFilter === 'overdue'
               ? '推奨時期を過ぎて未受講のマスがある社員はいません。'
               : '該当する社員はいません。'}
-          {hiddenPartHit && ' パートの人の中に該当者がいます。「パートも表示」にチェックすると出ます。'}
+          {hiddenPartHit && ' パート・派遣の人の中に該当者がいます。「パート・派遣も表示」にチェックすると出ます。'}
         </p>
       ) : (
         <div className="table-wrap training-matrix">
@@ -484,7 +484,7 @@ export function TrainingsPage({
                     <tr key={person.id}>
                       <th scope="row" className="sticky-col tm-name">
                         <a href={personHref(person.id)}>{person.name}</a>
-                        {!countsInTraining(person) && <span className="tag">パート</span>}
+                        {!countsInTraining(person) && <span className="tag">{person.employmentType}</span>}
                       </th>
                       <td className="tm-years">
                         {/* 保存値が変わったら(読み込み完了・他の画面での更新)入力欄を作り直して最新を表示する */}
@@ -556,11 +556,11 @@ export function TrainingsPage({
   )
 }
 
-/** 例: 6名（ほかパート 2名）。パートの人は人数に入れない */
+/** 例: 6名（ほかパート・派遣 2名）。パート・派遣の人は人数に入れない */
 function staffCountLabel(rows: { person: Person }[]): string {
   const counted = rows.filter((r) => countsInTraining(r.person)).length
   const part = rows.length - counted
-  return `${counted}名${part ? `（ほかパート ${part}名）` : ''}`
+  return `${counted}名${part ? `（ほかパート・派遣 ${part}名）` : ''}`
 }
 
 /** 推奨受講時期のある研修(SA・SC・SGA など)の進捗表 */

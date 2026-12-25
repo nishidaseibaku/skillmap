@@ -60,7 +60,7 @@ export function TeamPage({
   const [dragBlock, setDragBlock] = useState<string[]>()
   // 選んだタブはチームごとに覚えておく(チームを行き来しても戻る)
   const [tabByOrg, setTabByOrg] = useState<Record<string, string>>({})
-  const [staffKind, setStaffKind] = useState<StaffKind>('社員')
+  const [staffKind, setStaffKind] = useState<StaffKind>('正社員')
   const [savingCore, setSavingCore] = useState<Set<string>>(new Set())
 
   const org = data.orgs.find((o) => o.id === orgId)
@@ -85,7 +85,7 @@ export function TeamPage({
         }),
     ).values(),
   ]
-  // 表の列に出す人。パートの人は「パート」にだけ、それ以外の人は「社員」にだけ出す
+  // 表の列に出す人。パート・派遣の人は「パート・派遣」にだけ、それ以外の人は「正社員」にだけ出す
   const shownMembers = members.filter((m) => staffKindOf(m) === staffKind)
   // 同じスキル名(作業内容ごとに分けたスキル)は離れていても1か所にまとめて表示する
   const allRows = clusterByName(teamSkillRows(data, orgId))
@@ -319,7 +319,7 @@ export function TeamPage({
       <div id="team-tabpanel" role="tabpanel" aria-labelledby={`team-tab-${tabKey}`} className="team-tabpanel">
         <fieldset className="staff-kind">
           <legend className="sr-only">表示する雇用区分</legend>
-          {(['社員', 'パート'] as const).map((k) => (
+          {(['正社員', 'パート・派遣'] as const).map((k) => (
             <label key={k}>
               <input
                 type="radio"
@@ -332,10 +332,10 @@ export function TeamPage({
             </label>
           ))}
         </fieldset>
-        {staffKind === 'パート' && allRows.length > 0 && (
+        {staffKind === 'パート・派遣' && allRows.length > 0 && (
           <p className="hint">
-            アシスタント対象に ○ が付いたスキルと、雇用区分が「パート」の人を表示しています。適正人数・習得人数はチーム全体（社員とパートの合計）です。
-            {shownMembers.length === 0 && ' このチームには、雇用区分が「パート」の人がいません。雇用区分は、氏名を押した画面の「氏名を編集・削除」で変えられます。'}
+            アシスタント対象に ○ が付いたスキルと、雇用区分が「パート」「派遣」の人を表示しています。適正人数・習得人数はチーム全体（正社員とパート・派遣の合計）です。
+            {shownMembers.length === 0 && ' このチームには、雇用区分が「パート」「派遣」の人がいません。雇用区分は、氏名を押した画面の「氏名を編集・削除」で変えられます。'}
           </p>
         )}
 
@@ -343,9 +343,9 @@ export function TeamPage({
           <p className="empty">
             このチームにはまだスキルが登録されていません（メンバー {members.length}人）。「スキルを追加」から登録してください。
           </p>
-        ) : rows.length === 0 && staffKind === 'パート' ? (
+        ) : rows.length === 0 && staffKind === 'パート・派遣' ? (
           <p className="empty">
-            {tabKey === ALL_TAB ? 'このチーム' : 'このタブ'}には、アシスタント対象のスキルがまだありません。「社員」の表の「アシスタント対象」の列で ○ を付けると、ここに出ます。
+            {tabKey === ALL_TAB ? 'このチーム' : 'このタブ'}には、アシスタント対象のスキルがまだありません。「正社員」の表の「アシスタント対象」の列で ○ を付けると、ここに出ます。
           </p>
         ) : rows.length === 0 ? (
           <p className="empty">
@@ -382,7 +382,7 @@ export function TeamPage({
                     <th scope="col" className="num-col" title="評価3以上の人数">
                       習得人数
                     </th>
-                    <th scope="col" className="as-col" title="アシスタント対象作業に ○ を付けます（押すたびに付け外し）。○ のスキルは「パート」の表にも出ます">
+                    <th scope="col" className="as-col" title="アシスタント対象作業に ○ を付けます（押すたびに付け外し）。○ のスキルは「パート・派遣」の表にも出ます">
                       アシスタ
                       <br />
                       ント対象
